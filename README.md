@@ -30,7 +30,7 @@ A complete, Arabic-first (RTL) point-of-sale system for a retail shop, built wit
 | `cashier` (كاشير) | Sell, returns, customers, shifts and cash drawer. |
 | `stock` (أمين مخزن) | Products, stock, purchases and suppliers. |
 
-Permissions live in Firestore (`possys_roles/{role}.perms`) and are enforced in the UI (menus, routes, buttons) and server-side by Firestore security rules.
+Permissions live in Firestore (`possys_roles/{role}.perms`). The UI hides menus, routes and buttons the role cannot use, and `firestore.rules` in this repo enforces the same permission strings on the server **once it is published to the Firebase project** (Firestore -> Rules -> paste -> Publish). Until that file is published, the project's existing rules apply and the UI check is the only gate.
 
 ## Tech
 
@@ -69,7 +69,7 @@ Change `firebase-config.ts`, publish `firestore.rules`, enable Email/Password, a
 - `possys_meta/settings` — shop settings; `possys_meta/counters` — receipt/invoice number sequences.
 - `possys_categories`, `possys_products`, `possys_customers`, `possys_suppliers`, `possys_sales`, `possys_returns`, `possys_purchases`, `possys_stock_moves`, `possys_shifts`, `possys_cash_moves`, `possys_cust_payments`, `possys_supp_payments`.
 
-Reads and writes check the permission string for that action. The cross-cutting writes a sale or return makes (product stock, customer balance, sale return totals) are allowed only on the exact fields they need, so a cashier cannot change prices or rewrite history.
+In `firestore.rules`, reads and writes check the permission string for that action. The cross-cutting writes a sale or return makes (product stock, customer balance, sale return totals) are allowed only on the exact fields they need, so a cashier cannot change prices or rewrite history.
 
 ## Deploy (Cloudflare Pages)
 
