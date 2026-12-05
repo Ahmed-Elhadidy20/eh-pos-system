@@ -1,0 +1,64 @@
+/** System identity, navigation and permission catalogue. Core code imports these names. */
+export const PREFIX = 'possys';
+export const APP_TITLE = 'نظام نقاط البيع';
+export const APP_ICON = '🛒';
+export const ADMIN_EMAIL = 'elhaddidiahmed@gmail.com';
+
+export const PERMS = [
+  { group: 'المنتجات', key: 'products.view', label: 'عرض المنتجات والأقسام' },
+  { group: 'المنتجات', key: 'products.edit', label: 'إضافة وتعديل المنتجات والأقسام' },
+  { group: 'المخزون', key: 'stock.view', label: 'عرض المخزون وحركته' },
+  { group: 'المخزون', key: 'stock.adjust', label: 'تسوية الجرد' },
+  { group: 'المبيعات', key: 'sales.create', label: 'البيع من الكاشير' },
+  { group: 'المبيعات', key: 'sales.view', label: 'عرض سجل المبيعات' },
+  { group: 'المبيعات', key: 'returns.create', label: 'تسجيل المرتجعات' },
+  { group: 'المشتريات', key: 'purchases.view', label: 'عرض المشتريات والموردين' },
+  { group: 'المشتريات', key: 'purchases.edit', label: 'تسجيل مشتريات وإدارة الموردين' },
+  { group: 'العملاء', key: 'customers.view', label: 'عرض العملاء' },
+  { group: 'العملاء', key: 'customers.edit', label: 'إضافة وتعديل العملاء' },
+  { group: 'العملاء', key: 'customers.pay', label: 'تحصيل مديونيات العملاء' },
+  { group: 'الخزينة', key: 'shifts.manage', label: 'فتح وإغلاق وردية' },
+  { group: 'الخزينة', key: 'shifts.view', label: 'عرض كل الورديات' },
+  { group: 'الخزينة', key: 'cash.move', label: 'إيداع وسحب من الدرج' },
+  { group: 'التقارير', key: 'reports.view', label: 'عرض التقارير' },
+  { group: 'الإدارة', key: 'users.view', label: 'عرض المستخدمين والأدوار' },
+  { group: 'الإدارة', key: 'users.edit', label: 'إدارة المستخدمين والأدوار' },
+  { group: 'الإدارة', key: 'settings.edit', label: 'تعديل إعدادات المتجر' },
+];
+const all = PERMS.map((p) => p.key);
+export const DEFAULT_ROLES: Record<string, { name: string; perms: string[] }> = {
+  admin: { name: 'مدير النظام', perms: all },
+  manager: { name: 'مدير فرع', perms: all.filter((p) => !['users.edit', 'settings.edit'].includes(p)) },
+  cashier: {
+    name: 'كاشير',
+    perms: ['products.view', 'stock.view', 'sales.create', 'sales.view', 'returns.create', 'customers.view', 'customers.edit', 'customers.pay', 'shifts.manage', 'cash.move'],
+  },
+  stock: { name: 'أمين مخزن', perms: ['products.view', 'products.edit', 'stock.view', 'stock.adjust', 'purchases.view', 'purchases.edit'] },
+};
+export const ROLE_LABELS: Record<string, string> = Object.fromEntries(Object.entries(DEFAULT_ROLES).map(([k, v]) => [k, v.name]));
+
+export const NAV: { path: string; label: string; ico: string; perm?: string }[] = [
+  { path: '/home', label: 'الرئيسية', ico: '🏠' },
+  { path: '/cashier', label: 'الكاشير', ico: '🛒', perm: 'sales.create' },
+  { path: '/sales', label: 'سجل المبيعات', ico: '🧾', perm: 'sales.view' },
+  { path: '/products', label: 'المنتجات والأقسام', ico: '🏷️', perm: 'products.view' },
+  { path: '/stock', label: 'المخزون', ico: '📦', perm: 'stock.view' },
+  { path: '/purchases', label: 'المشتريات', ico: '🚚', perm: 'purchases.view' },
+  { path: '/suppliers', label: 'الموردون', ico: '🏭', perm: 'purchases.view' },
+  { path: '/customers', label: 'العملاء والآجل', ico: '👥', perm: 'customers.view' },
+  { path: '/shifts', label: 'الورديات والخزينة', ico: '💵', perm: 'shifts.manage' },
+  { path: '/reports', label: 'التقارير', ico: '📈', perm: 'reports.view' },
+  { path: '/users', label: 'المستخدمون', ico: '🔐', perm: 'users.view' },
+  { path: '/roles', label: 'الأدوار والصلاحيات', ico: '🛡️', perm: 'users.view' },
+  { path: '/settings', label: 'الإعدادات', ico: '⚙️', perm: 'settings.edit' },
+];
+
+export const SETTINGS_DEFAULTS = {
+  storeName: 'متجري',
+  address: '',
+  phone: '',
+  taxRate: 0,
+  receiptFooter: 'شكراً لزيارتكم',
+  allowNegativeStock: false,
+  defaultMinStock: 5,
+};

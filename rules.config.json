@@ -1,0 +1,49 @@
+{
+  "adminEmail": "elhaddidiahmed@gmail.com",
+  "legacyRegex": "^(dashboard|pos|clinic)_[a-z0-9_]+$",
+  "systems": [
+    {
+      "prefix": "possys",
+      "collections": {
+        "categories": {"view": "products.view", "create": "products.edit", "update": "products.edit", "delete": "products.edit"},
+        "products": {"view": "products.view", "create": "products.edit", "update": "products.edit", "delete": "products.edit",
+          "limited": [
+            {"perm": "sales.create", "keys": ["stock", "updatedAt"]},
+            {"perm": "returns.create", "keys": ["stock", "updatedAt"]},
+            {"perm": "purchases.edit", "keys": ["stock", "cost", "updatedAt"]},
+            {"perm": "stock.adjust", "keys": ["stock", "updatedAt"]}
+          ]},
+        "customers": {"view": "customers.view", "create": "customers.edit", "update": "customers.edit", "delete": "customers.edit",
+          "limited": [
+            {"perm": "customers.pay", "keys": ["balance", "updatedAt"]},
+            {"perm": "sales.create", "keys": ["balance", "updatedAt"]}
+          ]},
+        "suppliers": {"view": "purchases.view", "create": "purchases.edit", "update": "purchases.edit", "delete": "purchases.edit"},
+        "sales": {"view": "sales.view", "create": "sales.create", "update": "none", "delete": "none",
+          "limited": [{"perm": "returns.create", "keys": ["returned", "returnedTotal", "updatedAt"]}]},
+        "returns": {"view": "sales.view", "create": "returns.create", "update": "none", "delete": "none"},
+        "purchases": {"view": "purchases.view", "create": "purchases.edit", "update": "purchases.edit", "delete": "purchases.edit"},
+        "stock_moves": {"view": "stock.view", "create": ["sales.create", "returns.create", "stock.adjust", "purchases.edit"], "update": "none", "delete": "none"},
+        "shifts": {"view": "shifts.manage", "create": "shifts.manage", "update": "shifts.manage", "delete": "none"},
+        "cash_moves": {"view": "shifts.manage", "create": "cash.move", "update": "none", "delete": "none"},
+        "cust_payments": {"view": "customers.view", "create": "customers.pay", "update": "none", "delete": "none"},
+        "supp_payments": {"view": "purchases.view", "create": "purchases.edit", "update": "none", "delete": "none"}
+      }
+    },
+    {
+      "prefix": "clinicsys",
+      "collections": {
+        "doctors": {"view": "doctors.view", "create": "doctors.edit", "update": "doctors.edit", "delete": "doctors.edit"},
+        "services": {"view": "doctors.view", "create": "doctors.edit", "update": "doctors.edit", "delete": "doctors.edit"},
+        "patients": {"view": "patients.view", "create": "patients.edit", "update": "patients.edit", "delete": "none"},
+        "appointments": {"view": "appointments.view", "create": "appointments.edit", "update": "appointments.edit", "delete": "appointments.edit",
+          "limited": [{"perm": "medical.edit", "keys": ["status", "visitId", "updatedAt"]}]},
+        "visits": {"view": "medical.view", "create": "medical.edit", "update": "medical.edit", "delete": "none"},
+        "prescriptions": {"view": "medical.view", "create": "medical.edit", "update": "medical.edit", "delete": "none"},
+        "invoices": {"view": "billing.view", "create": "billing.edit", "update": "none", "delete": "none",
+          "limited": [{"perm": "payments.take", "keys": ["paid", "updatedAt"]}]},
+        "payments": {"view": "billing.view", "create": "payments.take", "update": "none", "delete": "none"}
+      }
+    }
+  ]
+}

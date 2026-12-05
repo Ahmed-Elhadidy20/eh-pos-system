@@ -1,0 +1,76 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { Auth } from '../core/auth';
+import { dateTimeAr, num, money, sumBy } from '../core/fmt';
+import { AppForm, AppTable, Modal, Ui, type Col, type RowAction } from '../core/ui';
+import { Data, type Product, type StockMove } from '../data';
+
+const TYPES: Record<string, string> = { sale: 'بيع', return: 'مرتجع', purchase: 'شراء', adjust: 'جرد' };
+
+@Component({
+  selector: 'app-stock',
+  imports: [AppTable, AppForm, Modal],
+  template: `
+    <div class="grid g-3">
+      <div class="card stat"><div class="icon">📦</div><div><div class="label">أصناف نشطة</div><div class="value">{{ num(active().length) }}</div></div></div>
+      <div class="card stat"><div class="icon">⚠️</div><div><div class="label">تحت حد التنبيه</div><div class="value" [class.down]="d.lowStock().length">{{ num(d.lowStock().length) }}</div></div></div>
+      <div class="card stat"><div class="icon">💰</div><div><div class="label">قيمة المخزون (بالتكلفة)</div><div class="value">{{ money(value()) }}</div></div></div>
+    </div>
+    @if (d.lowStock().length) {
+      <div class="warn-box">تنبيه: {{ d.lowStock().length }} صنف وصل لحد إعادة الطلب أو أقل: {{ lowNames() }}</div>
+    }
+    <div class="tabs no-print">
+      <button [class.on]="tab() === 's'" (click)="tab.set('s')">الأرصدة</button>
+      <button [class.on]="tab() === 'l'" (click)="tab.set('l')">تنبيهات النقص</button>
+      <button [class.on]="tab() === 'm'" (click)="tab.set('m')">حركة المخزون</button>
+    </div>
+    <div class="card">
+      @if (tab() === 'm') {
+        <app-table [rows]="moves()" [cols]="mCols" csv="stock-moves" [pageSize]="20" placeholder="بحث باسم الصنف…" />
+      } @else {
+        <app-table [rows]="tab() === 'l' ? d.lowStock() : active()" [cols]="cols" [actions]="acts()" csv="stock" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
+      }
+    </div>
+    @if (adj(); as p) {
+      <app-modal [title]="'جرد: ' + p.name" width="440px" (closed)="adj.set(null)">
+        <p class="muted small" style="margin-bottom:10px">الرصيد المسجل: {{ num(p.stock) }} {{ p.unit }}</p>
+        <app-form [fields]="[{ key: 'counted', label: 'الكمية الفعلية بعد الجرد', type: 'number', required: true, min: 0, full: true }, { key: 'note', label: 'السبب', type: 'select', required: true, full: true, options: reasons }]"
+          [value]="{ counted: p.stock }" (save)="save(p, $event)" (cancel)="adj.set(null)" />
+      </app-modal>
+    }
+  `,
+})
+export class Stock {
+  protected d = inject(Data);
+  private auth = inject(Auth);
+  private ui = inject(Ui);
+  protected num = num; protected money = money;
+  protected tab = signal<'s' | 'l' | 'm'>('s');
+  protected adj = signal<Product | null>(null);
+  protected reasons = ['جرد دوري', 'تالف', 'فاقد / عجز', 'زيادة', 'تصحيح خطأ'].map((r) => ({ v: r, l: r }));
+  protected active = computed(() => this.d.products.items().filter((p) => p.active));
+  protected value = computed(() => sumBy(this.active(), (p) => Math.max(0, p.stock) * p.cost));
+  protected lowNames = computed(() => this.d.lowStock().slice(0, 5).map((p) => p.name).join('، ') + (this.d.lowStock().length > 5 ? '…' : ''));
+  protected moves = computed(() => [...this.d.moves.items()].sort((a, b) => b.at.localeCompare(a.at)));
+  protected key = (p: Product) => `${p.name} ${p.barcode}`;
+  protected cols: Col<Product>[] = [
+    { label: 'الصنف', val: (p) => p.name },
+    { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
+    { label: 'الرصيد', val: (p) => num(p.stock) + ' ' + p.unit, raw: (p) => p.stock },
+    { label: 'حد التنبيه', val: (p) => num(p.minStock), raw: (p) => p.minStock },
+    { label: 'قيمة الرصيد', val: (p) => money(Math.max(0, p.stock) * p.cost), raw: (p) => p.stock * p.cost },
+    { label: 'الحالة', badge: (p) => p.stock <= 0 ? { t: 'نفد', k: 'danger' } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' } : { t: 'جيد', k: 'success' } },
+  ];
+  protected mCols: Col<StockMove>[] = [
+    { label: 'التاريخ', val: (m) => dateTimeAr(m.at), raw: (m) => m.at },
+    { label: 'الصنف', val: (m) => m.productName },
+    { label: 'النوع', badge: (m) => ({ t: TYPES[m.type] ?? m.type, k: m.qty < 0 ? 'danger' : 'success' }) },
+    { label: 'الكمية', val: (m) => (m.qty > 0 ? '+' : '') + num(m.qty), raw: (m) => m.qty },
+    { label: 'المرجع', val: (m) => m.ref + (m.note ? ' · ' + m.note : '') },
+    { label: 'بواسطة', val: (m) => m.by },
+  ];
+  protected acts = computed<RowAction<Product>[]>(() => this.auth.can('stock.adjust') ? [{ label: 'جرد / تسوية', icon: '🧮', run: (p) => this.adj.set(p) }] : []);
+  async save(p: Product, v: Record<string, any>) {
+    if (v['counted'] === p.stock) { this.adj.set(null); return; }
+    try { await this.d.adjustStock(p, v['counted'], v['note']); this.adj.set(null); this.ui.toast('تمت التسوية'); } catch (e) { this.ui.error(e); }
+  }
+}

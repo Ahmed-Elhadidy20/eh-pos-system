@@ -1,0 +1,124 @@
+import { Injectable, signal } from '@angular/core';
+import {
+  createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword,
+  signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, type User,
+} from 'firebase/auth';
+import { doc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
+import { db, fbAuth, secondaryAuth } from './firebase';
+import { Coll } from './store';
+import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX } from '../meta';
+
+export interface Profile { uid: string; name: string; email: string; role: string; active: boolean; phone?: string }
+export type AuthState = 'loading' | 'out' | 'noprofile' | 'inactive' | 'in';
+
+export function authMessage(e: unknown): string {
+  const code = (e as { code?: string })?.code ?? '';
+  const map: Record<string, string> = {
+    'auth/invalid-credential': 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
+    'auth/wrong-password': 'كلمة المرور غير صحيحة',
+    'auth/user-not-found': 'لا يوجد حساب بهذا البريد',
+    'auth/invalid-email': 'صيغة البريد الإلكتروني غير صحيحة',
+    'auth/too-many-requests': 'محاولات كثيرة. انتظر قليلاً ثم حاول مرة أخرى',
+    'auth/email-already-in-use': 'هذا البريد مستخدم بالفعل',
+    'auth/weak-password': 'كلمة المرور ضعيفة (6 أحرف على الأقل)',
+    'auth/network-request-failed': 'تعذر الاتصال بالإنترنت',
+    'auth/requires-recent-login': 'سجّل الدخول مرة أخرى ثم أعد المحاولة',
+    'permission-denied': 'ليس لديك صلاحية لتنفيذ هذا الإجراء',
+  };
+  return map[code] ?? (e as Error)?.message ?? 'حدث خطأ غير متوقع';
+}
+
+@Injectable({ providedIn: 'root' })
+export class Auth {
+  readonly state = signal<AuthState>('loading');
+  readonly profile = signal<Profile | null>(null);
+  readonly perms = signal<string[]>([]);
+  private unsubProfile?: Unsubscribe;
+  private unsubRole?: Unsubscribe;
+  private waiters: (() => void)[] = [];
+
+  constructor() {
+    Coll.can = (p) => this.can(p);
+    onAuthStateChanged(fbAuth, (u) => this.onUser(u));
+  }
+
+  get isAdmin() { return this.profile()?.role === 'admin'; }
+  can(p: string | undefined | null) { return !p || this.isAdmin || this.perms().includes(p); }
+  whenReady() {
+    return this.state() !== 'loading' ? Promise.resolve() : new Promise<void>((r) => this.waiters.push(r));
+  }
+  private set(s: AuthState) {
+    this.state.set(s);
+    if (s !== 'loading') { this.waiters.forEach((w) => w()); this.waiters = []; }
+  }
+
+  private onUser(u: User | null) {
+    this.unsubProfile?.(); this.unsubRole?.();
+    Coll.setReady(false);
+    this.profile.set(null); this.perms.set([]);
+    if (!u || u.isAnonymous) {
+      if (u?.isAnonymous) void signOut(fbAuth);
+      this.set('out');
+      return;
+    }
+    this.unsubProfile = onSnapshot(
+      doc(db, `${PREFIX}_users`, u.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          if ((u.email ?? '').toLowerCase() === ADMIN_EMAIL.toLowerCase()) { void this.bootstrapAdmin(u); return; }
+          this.set('noprofile');
+          return;
+        }
+        const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
+        this.profile.set(p);
+        if (!p.active) { this.set('inactive'); Coll.setReady(false); return; }
+        this.unsubRole?.();
+        if (p.role === 'admin') { this.set('in'); Coll.setReady(true); return; }
+        this.unsubRole = onSnapshot(
+          doc(db, `${PREFIX}_roles`, p.role),
+          (r) => {
+            this.perms.set((r.data()?.['perms'] as string[]) ?? []);
+            this.set('in');
+            Coll.setReady(false); Coll.setReady(true);
+          },
+          () => { this.perms.set([]); this.set('in'); },
+        );
+      },
+      () => this.set('noprofile'),
+    );
+  }
+
+  /** The configured owner email signs in for the first time: create their admin profile and the default roles. */
+  private async bootstrapAdmin(u: User) {
+    const b = writeBatch(db);
+    b.set(doc(db, `${PREFIX}_users`, u.uid), {
+      name: u.displayName || 'المدير', email: u.email, role: 'admin', active: true, createdAt: new Date().toISOString(),
+    });
+    for (const [id, r] of Object.entries(DEFAULT_ROLES)) {
+      b.set(doc(db, `${PREFIX}_roles`, id), { name: r.name, perms: r.perms, system: true });
+    }
+    await b.commit();
+  }
+
+  login(email: string, password: string) { return signInWithEmailAndPassword(fbAuth, email.trim(), password); }
+  logout() { return signOut(fbAuth); }
+  reset(email: string) { return sendPasswordResetEmail(fbAuth, email.trim()); }
+
+  async changeOwnPassword(current: string, next: string) {
+    const u = fbAuth.currentUser!;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, current));
+    await updatePassword(u, next);
+  }
+
+  /** Admin creates a login for a staff member; the admin stays signed in. */
+  async createUser(v: { name: string; email: string; password: string; role: string; phone?: string }) {
+    const sa = secondaryAuth();
+    const cred = await createUserWithEmailAndPassword(sa, v.email.trim(), v.password);
+    try {
+      await setDoc(doc(db, `${PREFIX}_users`, cred.user.uid), {
+        name: v.name, email: v.email.trim(), role: v.role, active: true, phone: v.phone ?? '',
+        createdAt: new Date().toISOString(),
+      });
+    } finally { await signOut(sa); }
+  }
+}

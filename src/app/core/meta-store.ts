@@ -1,0 +1,37 @@
+import { Injectable, signal } from '@angular/core';
+import { doc, onSnapshot, runTransaction, setDoc, type Unsubscribe } from 'firebase/firestore';
+import { db } from './firebase';
+import { Coll } from './store';
+import { PREFIX, SETTINGS_DEFAULTS } from '../meta';
+
+/** Per-system settings document + gap-free-ish sequence counters (receipt numbers, invoice numbers...). */
+@Injectable({ providedIn: 'root' })
+export class Meta {
+  readonly settings = signal<Record<string, any>>({ ...SETTINGS_DEFAULTS });
+  private unsub?: Unsubscribe;
+  constructor() {
+    // follow the same lifecycle as collections: live while signed in
+    const poll = setInterval(() => {
+      if (Coll.ready && !this.unsub) this.start();
+      if (!Coll.ready && this.unsub) { this.unsub(); this.unsub = undefined; }
+    }, 400);
+    void poll;
+  }
+  private start() {
+    this.unsub = onSnapshot(doc(db, `${PREFIX}_meta`, 'settings'), (s) =>
+      this.settings.set({ ...SETTINGS_DEFAULTS, ...(s.data() ?? {}) }), () => undefined);
+  }
+  get<T = any>(k: string): T { return this.settings()[k] as T; }
+  save(v: Record<string, any>) { return setDoc(doc(db, `${PREFIX}_meta`, 'settings'), v, { merge: true }); }
+
+  /** Atomically take the next number of a named sequence. Needs a connection. */
+  next(seq: string): Promise<number> {
+    const ref = doc(db, `${PREFIX}_meta`, 'counters');
+    return runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const n = ((snap.data()?.[seq] as number) ?? 0) + 1;
+      tx.set(ref, { [seq]: n }, { merge: true });
+      return n;
+    });
+  }
+}

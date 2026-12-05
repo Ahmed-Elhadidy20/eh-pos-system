@@ -1,0 +1,79 @@
+import { signal } from '@angular/core';
+import {
+  collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
+} from 'firebase/firestore';
+import { db, fbAuth } from './firebase';
+
+export interface Base { id: string; createdAt?: string; createdBy?: string; updatedAt?: string }
+
+/** Wait for a write but do not hang the screen when offline: queued writes sync later. */
+export function settle<T>(p: Promise<T>, ms = 6000): Promise<T | void> {
+  return Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
+}
+
+/**
+ * Realtime Firestore collection exposed as a signal. Starts only after sign-in and only when the
+ * user holds the `perm` view permission (the security rules enforce the same check on the server).
+ */
+export class Coll<T extends Base> {
+  static registry = new Set<Coll<any>>();
+  static ready = false;
+  static can: (p: string) => boolean = () => false;
+  static setReady(v: boolean) {
+    Coll.ready = v;
+    for (const c of Coll.registry) (v ? c.start() : c.stop());
+  }
+
+  readonly items = signal<T[]>([]);
+  readonly loaded = signal(false);
+  readonly error = signal('');
+  private unsub?: Unsubscribe;
+
+  constructor(
+    readonly name: string,
+    private perm: string,
+    private since?: { field: string; days: number },
+  ) {
+    Coll.registry.add(this);
+    if (Coll.ready) this.start();
+  }
+
+  start() {
+    if (this.unsub) return;
+    if (this.perm && !Coll.can(this.perm)) { this.loaded.set(true); return; }
+    let q = query(collection(db, this.name));
+    if (this.since) {
+      const d = new Date(); d.setDate(d.getDate() - this.since.days);
+      q = query(collection(db, this.name), where(this.since.field, '>=', d.toISOString().slice(0, 10)));
+    }
+    this.unsub = onSnapshot(
+      q,
+      (snap) => {
+        this.items.set(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id }) as T));
+        this.loaded.set(true);
+        this.error.set('');
+      },
+      (e) => { this.error.set(e.message); this.loaded.set(true); },
+    );
+  }
+  stop() {
+    this.unsub?.(); this.unsub = undefined;
+    this.items.set([]); this.loaded.set(false);
+  }
+
+  get(id: string | null | undefined) { return id ? this.items().find((x) => x.id === id) : undefined; }
+  newId() { return doc(collection(db, this.name)).id; }
+  ref(id: string) { return doc(db, this.name, id); }
+
+  async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId()) {
+    await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' }));
+    return id;
+  }
+  async set(id: string, data: Record<string, unknown>) {
+    await settle(setDoc(this.ref(id), data, { merge: true }));
+  }
+  async update(id: string, patch: Record<string, unknown>) {
+    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));
+  }
+  async remove(id: string) { await settle(deleteDoc(this.ref(id))); }
+}

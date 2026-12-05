@@ -1,0 +1,118 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { Auth } from '../core/auth';
+import { addDays, dateTimeAr, dayKey, money, num, sumBy } from '../core/fmt';
+import { AppTable, Modal, Ui, type Col, type RowAction } from '../core/ui';
+import { Data, type Sale } from '../data';
+import { printReceipt, printReturn } from '../receipt';
+
+@Component({
+  selector: 'app-sales',
+  imports: [AppTable, Modal],
+  template: `
+    <div class="card">
+      <div class="page-head"><h2>سجل المبيعات</h2></div>
+      <div class="toolbar" style="margin:10px 0">
+        <label class="small muted">من</label><input class="input" style="width:160px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
+        <label class="small muted">إلى</label><input class="input" style="width:160px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
+        <span class="chip">{{ num(rows().length) }} فاتورة · {{ money(total()) }}</span>
+      </div>
+      <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="sales" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [searchKeys]="key" [clickable]="true" (rowClick)="view.set($event)" />
+    </div>
+
+    @if (view(); as s) {
+      <app-modal [title]="'فاتورة رقم ' + num(s.no)" (closed)="view.set(null)">
+        <dl class="kv" style="margin-bottom:12px">
+          <dt>التاريخ</dt><dd>{{ dateTimeAr(s.at) }}</dd><dt>الكاشير</dt><dd>{{ s.cashierName }}</dd>
+          <dt>العميل</dt><dd>{{ s.customerName || '—' }}</dd>
+        </dl>
+        <div class="table-wrap"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th><th>مرتجع</th></tr></thead><tbody>
+          @for (i of s.items; track i.productId) { <tr><td>{{ i.name }}</td><td>{{ num(i.qty) }}</td><td>{{ money(i.price) }}</td><td>{{ money(i.qty * i.price) }}</td><td>{{ num(s.returned?.[i.productId] ?? 0) }}</td></tr> }
+        </tbody></table></div>
+        <dl class="kv" style="margin-top:12px">
+          <dt>المجموع</dt><dd>{{ money(s.subtotal) }}</dd>
+          <dt>الخصم</dt><dd>{{ money(s.discount) }}</dd><dt>الضريبة</dt><dd>{{ money(s.tax) }}</dd>
+          <dt class="bold">الإجمالي</dt><dd class="bold">{{ money(s.total) }}</dd>
+          <dt>نقدي / بطاقة / آجل</dt><dd>{{ money(s.cash) }} / {{ money(s.card) }} / {{ money(s.credit) }}</dd>
+          @if (s.returnedTotal) { <dt>إجمالي المرتجع</dt><dd class="down">{{ money(s.returnedTotal) }}</dd> }
+        </dl>
+        <div class="actions" style="display:flex;gap:10px;margin-top:14px">
+          <button class="btn primary" (click)="print(s)">🖨️ طباعة الإيصال</button>
+          @if (auth.can('returns.create')) { <button class="btn" (click)="startReturn(s)">↩️ مرتجع</button> }
+        </div>
+      </app-modal>
+    }
+
+    @if (ret(); as r) {
+      <app-modal [title]="'مرتجع من فاتورة ' + num(r.sale.no)" (closed)="ret.set(null)">
+        <div class="table-wrap"><table><thead><tr><th>الصنف</th><th>المتاح للإرجاع</th><th>كمية المرتجع</th></tr></thead><tbody>
+          @for (l of r.lines; track l.item.productId) {
+            <tr><td>{{ l.item.name }}</td><td>{{ num(l.max) }}</td>
+              <td><input class="input" style="width:90px" type="number" min="0" [max]="l.max" step="any" [value]="l.qty" (input)="setRetQty(l.item.productId, $any($event.target).value)" /></td></tr>
+          }
+        </tbody></table></div>
+        <div class="field" style="margin-top:12px"><label>طريقة رد المبلغ</label>
+          <select class="select" (change)="setMethod($any($event.target).value)">
+            <option value="cash" [selected]="r.method === 'cash'">نقداً من الدرج</option>
+            @if (r.sale.customerId) { <option value="credit" [selected]="r.method === 'credit'">خصم من حساب العميل</option> }
+          </select></div>
+        <div class="hint-box" style="margin-top:12px">المبلغ المردود: {{ money(retAmount()) }}</div>
+        <div class="actions" style="display:flex;gap:10px;margin-top:14px">
+          <button class="btn success" [disabled]="!retAmount() || busy()" (click)="confirmReturn()">تأكيد المرتجع</button>
+          <button class="btn" (click)="ret.set(null)">إلغاء</button>
+        </div>
+      </app-modal>
+    }
+  `,
+})
+export class Sales {
+  protected d = inject(Data);
+  protected auth = inject(Auth);
+  private ui = inject(Ui);
+  protected num = num; protected money = money; protected dateTimeAr = dateTimeAr;
+  protected from = signal(dayKey(addDays(new Date(), -7)));
+  protected to = signal(dayKey());
+  protected view = signal<Sale | null>(null);
+  protected ret = signal<{ sale: Sale; lines: { item: Sale['items'][number]; max: number; qty: number }[]; method: 'cash' | 'credit' } | null>(null);
+  protected busy = signal(false);
+  protected rows = computed(() => this.d.sales.items().filter((s) => s.date >= this.from() && s.date <= this.to()).sort((a, b) => b.no - a.no));
+  protected total = computed(() => sumBy(this.rows(), (s) => s.total - (s.returnedTotal ?? 0)));
+  protected key = (s: Sale) => `${s.no} ${s.cashierName} ${s.customerName}`;
+  protected cols: Col<Sale>[] = [
+    { label: 'رقم', val: (s) => num(s.no), raw: (s) => s.no },
+    { label: 'الوقت', val: (s) => dateTimeAr(s.at), raw: (s) => s.at },
+    { label: 'الكاشير', val: (s) => s.cashierName },
+    { label: 'العميل', val: (s) => s.customerName || '—' },
+    { label: 'الأصناف', val: (s) => num(s.items.length), raw: (s) => s.items.length },
+    { label: 'الإجمالي', val: (s) => money(s.total), raw: (s) => s.total },
+    { label: 'الدفع', val: (s) => [s.cash > 0 ? 'نقدي' : '', s.card > 0 ? 'بطاقة' : '', s.credit > 0 ? 'آجل' : ''].filter(Boolean).join(' + ') },
+    { label: 'مرتجع', badge: (s) => (s.returnedTotal ? { t: money(s.returnedTotal), k: 'warn' } : null) },
+  ];
+  protected acts = computed<RowAction<Sale>[]>(() => [{ label: 'طباعة', icon: '🖨️', run: (s) => this.print(s) }]);
+  print(s: Sale) { printReceipt(s, this.d.meta.settings()); }
+
+  startReturn(s: Sale) {
+    this.view.set(null);
+    const lines = s.items.map((item) => ({ item, max: Math.max(0, item.qty - (s.returned?.[item.productId] ?? 0)), qty: 0 })).filter((l) => l.max > 0);
+    if (!lines.length) return this.ui.toast('تم إرجاع كل أصناف الفاتورة', 'err');
+    this.ret.set({ sale: s, lines, method: 'cash' });
+  }
+  setRetQty(pid: string, v: string) {
+    this.ret.update((r) => r && { ...r, lines: r.lines.map((l) => (l.item.productId === pid ? { ...l, qty: Math.min(l.max, Math.max(0, Number(v) || 0)) } : l)) });
+  }
+  setMethod(m: string) { this.ret.update((r) => r && { ...r, method: m as 'cash' | 'credit' }); }
+  protected retAmount = computed(() => {
+    const r = this.ret(); if (!r) return 0;
+    const ratio = r.sale.subtotal ? (r.sale.subtotal - r.sale.discount) / r.sale.subtotal : 1;
+    return Math.round(sumBy(r.lines, (l) => l.qty * l.item.price) * ratio * 100) / 100;
+  });
+  async confirmReturn() {
+    const r = this.ret()!;
+    this.busy.set(true);
+    try {
+      const res = await this.d.returnItems(r.sale, r.lines.map((l) => ({ item: l.item, qty: l.qty })), r.method);
+      this.ret.set(null); this.ui.toast(`تم المرتجع بقيمة ${money(res.total)}`);
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
+  }
+}
+void printReturn;
