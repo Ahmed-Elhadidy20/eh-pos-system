@@ -14,7 +14,7 @@ interface PLine { productId: string; name: string; qty: number; cost: number }
       <div class="page-head"><h2>فواتير المشتريات</h2>
         @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="start()">➕ فاتورة شراء</button> }
       </div>
-      <app-table [rows]="rows()" [cols]="cols" csv="purchases" [clickable]="true" (rowClick)="view.set($event)" placeholder="بحث بالمورد أو الرقم…" [searchKeys]="key" />
+      <app-table [rows]="rows()" [cols]="cols" csv="purchases" [title]="'المشتريات'" [clickable]="true" (rowClick)="view.set($event)" placeholder="بحث بالمورد أو الرقم…" [searchKeys]="key" />
     </div>
 
     @if (view(); as p) {

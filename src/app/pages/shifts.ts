@@ -40,7 +40,7 @@ import { esc } from '../core/fmt';
     @if (auth.can('shifts.view')) {
       <div class="card">
         <div class="page-head"><h2>سجل الورديات</h2></div>
-        <app-table [rows]="history()" [cols]="cols" csv="shifts" [clickable]="true" (rowClick)="report($event)" [searchable]="false" />
+        <app-table [rows]="history()" [cols]="cols" csv="shifts" [title]="'الورديات'" [clickable]="true" (rowClick)="report($event)" [searchable]="false" />
       </div>
     }
 

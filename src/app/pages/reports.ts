@@ -40,21 +40,21 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
             <app-donut [labels]="['نقدي', 'بطاقة', 'آجل']" [values]="pay()" />
           </div>
         </div>
-        <div class="card"><h3>المبيعات حسب القسم</h3><app-table [rows]="byCat()" [cols]="aggCols" [searchable]="false" csv="by-category" /></div>
+        <div class="card"><h3>المبيعات حسب القسم</h3><app-table [rows]="byCat()" [cols]="aggCols" [searchable]="false" csv="by-category" [title]="'المبيعات حسب القسم'" /></div>
       }
-      @case ('prod') { <div class="card"><h3>أفضل المنتجات مبيعاً</h3><app-table [rows]="byProduct()" [cols]="aggCols" csv="top-products" /></div> }
-      @case ('cash') { <div class="card"><h3>أداء الكاشير</h3><app-table [rows]="byCashier()" [cols]="aggCols" [searchable]="false" csv="cashiers" /></div> }
+      @case ('prod') { <div class="card"><h3>أفضل المنتجات مبيعاً</h3><app-table [rows]="byProduct()" [cols]="aggCols" csv="top-products" [title]="'الأكثر مبيعاً'" /></div> }
+      @case ('cash') { <div class="card"><h3>أداء الكاشير</h3><app-table [rows]="byCashier()" [cols]="aggCols" [searchable]="false" csv="cashiers" [title]="'الورديات حسب الكاشير'" /></div> }
       @case ('stock') {
         <div class="grid g-2">
           <div class="card stat"><div class="icon">📦</div><div><div class="label">قيمة المخزون بالتكلفة</div><div class="value">{{ money(stockCost()) }}</div></div></div>
           <div class="card stat"><div class="icon">🏷️</div><div><div class="label">قيمة المخزون بسعر البيع</div><div class="value">{{ money(stockSale()) }}</div></div></div>
         </div>
-        <div class="card"><h3>أصناف تحت حد التنبيه</h3><app-table [rows]="d.lowStock()" [cols]="lowCols" [searchable]="false" csv="low-stock" /></div>
+        <div class="card"><h3>أصناف تحت حد التنبيه</h3><app-table [rows]="d.lowStock()" [cols]="lowCols" [searchable]="false" csv="low-stock" [title]="'نواقص المخزون'" /></div>
       }
       @case ('debt') {
         <div class="grid g-2">
-          <div class="card"><h3>مديونيات العملاء ({{ money(custDebt()) }})</h3><app-table [rows]="debtors()" [cols]="debtCols" [searchable]="false" csv="customer-debts" /></div>
-          <div class="card"><h3>مستحقات الموردين ({{ money(suppDue()) }})</h3><app-table [rows]="creditors()" [cols]="debtCols" [searchable]="false" csv="supplier-dues" /></div>
+          <div class="card"><h3>مديونيات العملاء ({{ money(custDebt()) }})</h3><app-table [rows]="debtors()" [cols]="debtCols" [searchable]="false" csv="customer-debts" [title]="'مديونية العملاء'" /></div>
+          <div class="card"><h3>مستحقات الموردين ({{ money(suppDue()) }})</h3><app-table [rows]="creditors()" [cols]="debtCols" [searchable]="false" csv="supplier-dues" [title]="'مستحقات الموردين'" /></div>
         </div>
       }
     }

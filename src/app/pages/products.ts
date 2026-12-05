@@ -21,7 +21,7 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
         <div class="page-head"><h2>المنتجات</h2>
           @if (auth.can('products.edit')) { <button class="btn primary" (click)="newProduct()">➕ منتج جديد</button> }
         </div>
-        <app-table [rows]="d.products.items()" [cols]="cols" [actions]="acts()" csv="products" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
+        <app-table [rows]="d.products.items()" [cols]="cols" [actions]="acts()" csv="products" [title]="'المنتجات'" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
       </div>
     } @else {
       <div class="card">

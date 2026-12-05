@@ -25,9 +25,9 @@ const TYPES: Record<string, string> = { sale: 'بيع', return: 'مرتجع', pu
     </div>
     <div class="card">
       @if (tab() === 'm') {
-        <app-table [rows]="moves()" [cols]="mCols" csv="stock-moves" [pageSize]="20" placeholder="بحث باسم الصنف…" />
+        <app-table [rows]="moves()" [cols]="mCols" csv="stock-moves" [title]="'حركة المخزون'" [pageSize]="20" placeholder="بحث باسم الصنف…" />
       } @else {
-        <app-table [rows]="tab() === 'l' ? d.lowStock() : active()" [cols]="cols" [actions]="acts()" csv="stock" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
+        <app-table [rows]="tab() === 'l' ? d.lowStock() : active()" [cols]="cols" [actions]="acts()" csv="stock" [title]="'المخزون'" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
       }
     </div>
     @if (adj(); as p) {

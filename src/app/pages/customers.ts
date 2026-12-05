@@ -17,7 +17,7 @@ import { Data, type Customer } from '../data';
       <div class="page-head"><h2>العملاء والآجل</h2>
         @if (auth.can('customers.edit')) { <button class="btn primary" (click)="form.set({ creditLimit: 0, balance: 0 })">➕ عميل جديد</button> }
       </div>
-      <app-table [rows]="d.customers.items()" [cols]="cols" [actions]="acts()" csv="customers" [clickable]="true" (rowClick)="stmt.set($event)" />
+      <app-table [rows]="d.customers.items()" [cols]="cols" [actions]="acts()" csv="customers" [title]="'العملاء'" [clickable]="true" (rowClick)="stmt.set($event)" />
     </div>
 
     @if (form(); as f) {

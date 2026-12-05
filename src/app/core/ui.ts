@@ -1,5 +1,5 @@
-import { Component, Injectable, computed, input, linkedSignal, output, signal, HostListener } from '@angular/core';
-import { downloadCsv } from './print';
+import { Component, Injectable, computed, inject, input, linkedSignal, output, signal, HostListener } from '@angular/core';
+import { AppInfo, exportCsvFile, exportPdf, exportXlsx, XDoc } from './export';
 
 /* ---------- toasts + confirm ---------- */
 @Injectable({ providedIn: 'root' })
@@ -195,7 +195,11 @@ export interface RowAction<T = any> {
       @if (searchable()) { <input class="input grow" type="search" [placeholder]="placeholder()" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" /> }
       <ng-content select="[bar]" />
       <span class="muted small">{{ filtered().length }} سجل</span>
-      @if (csv()) { <button class="btn sm" (click)="exportCsv()">تصدير Excel</button> }
+      @if (csv()) {
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('xlsx')">⬇️ Excel</button>
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('pdf')">📄 PDF</button>
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('csv')">📑 CSV</button>
+      }
     </div>
     <div class="table-wrap">
       <table class="rtable">
@@ -246,6 +250,9 @@ export class AppTable {
   empty = input('لا توجد بيانات');
   pageSize = input(15);
   csv = input<string>('');
+  org = input('النظام');
+  title = input('تقرير');
+  meta = input<string[]>([]);
   clickable = input(false);
   searchable = input(true);
   rowClick = output<any>();
@@ -279,8 +286,25 @@ export class AppTable {
     if (this.cols()[i].nosort) return;
     if (this.sortCol() === i) this.asc.update((a) => !a); else { this.sortCol.set(i); this.asc.set(true); }
   }
-  exportCsv() {
-    const cols = this.cols();
-    downloadCsv(this.csv(), cols.map((c) => c.label), this.filtered().map((r) => cols.map((c) => (c.badge?.(r)?.t ?? c.raw?.(r) ?? c.val?.(r) ?? '') as string | number)));
+  protected busy = signal(false);
+  protected docFor(): XDoc {
+    return {
+      org: this.org() || AppInfo.org, title: this.title() || this.csv(), cols: this.cols(),
+      rows: this.filtered(), fileName: this.csv() || 'report',
+      meta: [...this.meta(), `${this.filtered().length} سجل`],
+    };
   }
+  async doExport(fmt: 'xlsx' | 'pdf' | 'csv') {
+    const ui = this.injectorUi();
+    this.busy.set(true);
+    try {
+      const doc = this.docFor();
+      if (fmt === 'xlsx') exportXlsx(doc);
+      else if (fmt === 'csv') exportCsvFile(doc);
+      else await exportPdf(doc);
+      ui.toast('تم إنشاء ملف ' + (fmt === 'pdf' ? 'PDF' : fmt.toUpperCase()));
+    } catch (e) { ui.error(e); }
+    this.busy.set(false);
+  }
+  private injectorUi() { return inject(Ui); }
 }

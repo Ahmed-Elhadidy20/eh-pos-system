@@ -16,7 +16,7 @@ import { printReceipt, printReturn } from '../receipt';
         <label class="small muted">إلى</label><input class="input" style="width:160px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
         <span class="chip">{{ num(rows().length) }} فاتورة · {{ money(total()) }}</span>
       </div>
-      <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="sales" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [searchKeys]="key" [clickable]="true" (rowClick)="view.set($event)" />
+      <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="sales" [title]="'المبيعات'" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [searchKeys]="key" [clickable]="true" (rowClick)="view.set($event)" />
     </div>
 
     @if (view(); as s) {

@@ -16,7 +16,7 @@ import { Data, type Supplier } from '../data';
       <div class="page-head"><h2>الموردون</h2>
         @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="form.set({ balance: 0 })">➕ مورد جديد</button> }
       </div>
-      <app-table [rows]="d.suppliers.items()" [cols]="cols" [actions]="acts()" csv="suppliers" [clickable]="true" (rowClick)="stmt.set($event)" />
+      <app-table [rows]="d.suppliers.items()" [cols]="cols" [actions]="acts()" csv="suppliers" [title]="'الموردون'" [clickable]="true" (rowClick)="stmt.set($event)" />
     </div>
     @if (form(); as f) {
       <app-modal [title]="f['id'] ? 'تعديل مورد' : 'مورد جديد'" (closed)="form.set(null)">
