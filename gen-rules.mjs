@@ -1,10 +1,12 @@
 // Generates firestore.rules for the shared Firebase project (clinic + POS systems).
 // Run: node gen-rules.mjs   (from the repo root, next to rules.config.json)
+// Firestore rules cannot concatenate strings inside a path, so every system gets its own
+// function block with literal collection paths (okP/canP for possys, okC/canC for clinicsys).
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const cfg = JSON.parse(readFileSync(new URL('./rules.config.json', import.meta.url)));
-const q = (s) => `'${s}'`;
-const permExpr = (p, v) => (Array.isArray(v) ? v.map((x) => `can(${q(p)}, ${q(x)})`).join(' || ') : `can(${q(p)}, ${q(v)})`);
+const q = (s) => "'" + s + "'";
+const perms = (F, v) => (Array.isArray(v) ? v.map((x) => `can${F}(${q(x)})`).join(' || ') : `can${F}(${q(v)})`);
 
 let out = `rules_version = '2';
 // ---------------------------------------------------------------------------
@@ -22,60 +24,56 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null && request.auth.token.email != null; }
     function isOwner() { return signedIn() && request.auth.token.email.lower() == ${q(cfg.adminEmail)}; }
-
-    // An active profile for this system.
-    function ok(p) {
-      return signedIn() && (isOwner() ||
-        (exists(/databases/$(database)/documents/$(p)_users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/$(p)_users/$(request.auth.uid)).data.active == true));
-    }
-    function role(p) {
-      return get(/databases/$(database)/documents/$(p)_users/$(request.auth.uid)).data.role;
-    }
-    // Holds permission "perm" in this system (role perms live in <prefix>_roles).
-    function can(p, perm) {
-      return ok(p) && (isOwner() || role(p) == 'admin' ||
-        (exists(/databases/$(database)/documents/$(p)_roles/$(role(p))) &&
-         perm in get(/databases/$(database)/documents/$(p)_roles/$(role(p))).data.perms));
-    }
-    function isAdmin(p) { return ok(p) && (isOwner() || role(p) == 'admin'); }
     // True when an update only touches the listed top-level fields.
     function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 `;
 
 for (const s of cfg.systems) {
   const p = s.prefix;
+  const F = p === 'possys' ? 'P' : 'C';
+  const usersPath = `/databases/$(database)/documents/${p}_users/$(request.auth.uid)`;
+  const rolePath = `/databases/$(database)/documents/${p}_roles/$(role${F}())`;
   out += `
     // ======================= ${p} =======================
+    function ok${F}() {
+      return signedIn() && (isOwner() || (exists(${usersPath}) && get(${usersPath}).data.active == true));
+    }
+    function role${F}() { return get(${usersPath}).data.role; }
+    function can${F}(perm) {
+      return ok${F}() && (isOwner() || role${F}() == 'admin' ||
+        (exists(${rolePath}) && perm in get(${rolePath}).data.perms));
+    }
+    function isAdmin${F}() { return ok${F}() && (isOwner() || role${F}() == 'admin'); }
+
     match /${p}_users/{uid} {
-      allow read: if request.auth != null && request.auth.uid == uid || can(${q(p)}, 'users.view');
+      allow read: if (request.auth != null && request.auth.uid == uid) || can${F}('users.view');
       // The owner signs in for the first time and creates their own admin profile.
-      allow create: if isAdmin(${q(p)}) ||
+      allow create: if isAdmin${F}() ||
         (request.auth.uid == uid && isOwner() && request.resource.data.role == 'admin' && request.resource.data.active == true);
-      allow update: if isAdmin(${q(p)}) || (request.auth.uid == uid && changed(['name', 'phone']));
-      allow delete: if isAdmin(${q(p)});
+      allow update: if isAdmin${F}() || (request.auth.uid == uid && changed(['name', 'phone']));
+      allow delete: if isAdmin${F}();
     }
     match /${p}_roles/{roleId} {
-      allow read: if ok(${q(p)});
-      allow create: if can(${q(p)}, 'users.edit') || (isAdmin(${q(p)}) && request.resource.data.system == true);
-      allow update, delete: if can(${q(p)}, 'users.edit');
+      allow read: if ok${F}();
+      allow create: if can${F}('users.edit') || (isAdmin${F}() && request.resource.data.system == true);
+      allow update, delete: if can${F}('users.edit');
     }
     match /${p}_meta/{docId} {
-      allow read: if ok(${q(p)});
-      allow write: if docId == 'counters' ? ok(${q(p)}) : can(${q(p)}, 'settings.edit');
+      allow read: if ok${F}();
+      allow write: if docId == 'counters' ? ok${F}() : can${F}('settings.edit');
     }
 `;
   for (const [c, r] of Object.entries(s.collections)) {
-    const lines = [`      allow read: if can(${q(p)}, ${q(r.view)});`];
+    const lines = [`      allow read: if can${F}(${q(r.view)});`];
     lines.push(r.create && r.create !== 'none'
-      ? `      allow create: if ${permExpr(p, r.create)};`
+      ? `      allow create: if ${perms(F, r.create)};`
       : '      allow create: if false;');
     const upd = [];
-    if (r.update && r.update !== 'none') upd.push(`can(${q(p)}, ${q(r.update)})`);
-    for (const l of r.limited ?? []) upd.push(`(can(${q(p)}, ${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
+    if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);
+    for (const l of r.limited ?? []) upd.push(`(can${F}(${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
     lines.push(upd.length ? `      allow update: if ${upd.join(' || ')};` : '      allow update: if false;');
     lines.push(r.delete && r.delete !== 'none'
-      ? `      allow delete: if can(${q(p)}, ${q(r.delete)});`
+      ? `      allow delete: if can${F}(${q(r.delete)});`
       : '      allow delete: if false;');
     out += `    match /${p}_${c}/{id} {\n${lines.join('\n')}\n    }\n`;
   }
@@ -83,8 +81,8 @@ for (const s of cfg.systems) {
 
 out += `
     // ============ legacy demo collections (earlier single-page demos) ============
-    // Public read, any signed-in user may write. Deliberately does not match the
-    // new "possys_"/"clinicsys_" collections (see the regex above).
+    // Public read, any signed-in user may write. The regex deliberately does not match the
+    // new "possys_"/"clinicsys_" collections above.
     match /{col}/{doc} {
       allow read: if col.matches(${q(cfg.legacyRegex)});
       allow write: if request.auth != null && col.matches(${q(cfg.legacyRegex)});
