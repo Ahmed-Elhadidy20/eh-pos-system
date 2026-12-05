@@ -1,5 +1,7 @@
 # نظام نقاط البيع | Point of Sale System
 
+**Live demo:** https://eh-pos-system.pages.dev
+
 A complete, Arabic-first (RTL) point-of-sale system for a retail shop, built with Angular 20 and Firebase (Firestore + Email/Password authentication). It runs entirely in the browser and keeps all data in Firestore, so a cashier at the till and the owner in the back office work on the same data live.
 
 ---
