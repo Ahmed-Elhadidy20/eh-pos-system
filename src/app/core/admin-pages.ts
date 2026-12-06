@@ -48,10 +48,10 @@ export class UsersPage {
   ];
   protected acts = computed<RowAction<UserRow>[]>(() => this.auth.can('users.edit') ? [
     { label: 'تعديل', icon: '✏', run: (r) => this.form.set({ ...r }) },
-    { label: 'إيقاف', icon: '⛔', kind: 'danger', show: (r) => r.active && r.uid !== this.auth.profile()?.uid, run: (r) => this.toggle(r, false) },
+    { label: 'إيقاف', icon: '⛔', kind: 'danger', show: (r) => r.active && this.uidOf(r) !== this.auth.profile()?.uid, run: (r) => this.toggle(r, false) },
     { label: 'تفعيل', icon: '✅', kind: 'success', show: (r) => !r.active, run: (r) => this.toggle(r, true) },
     { label: 'إعادة تعيين كلمة المرور', icon: '📧', show: (r) => !this.isUserOnly(r), run: (r) => this.resetPw(r) },
-    { label: 'حذف', icon: '🗑', kind: 'danger', show: (r) => r.uid !== this.auth.profile()?.uid && r.role !== 'admin', run: (r) => this.remove(r) },
+    { label: 'حذف', icon: '🗑', kind: 'danger', show: (r) => this.uidOf(r) !== this.auth.profile()?.uid && r.role !== 'admin', run: (r) => this.remove(r) },
   ] : []);
   protected fields = computed<Field[]>(() => {
     const isNew = !this.form()?.['id'];
@@ -83,13 +83,15 @@ export class UsersPage {
   }
   async toggle(r: UserRow, active: boolean) {
     if (!(await this.ui.confirm(active ? `تفعيل ${r.name}؟` : `إيقاف ${r.name}؟ لن يستطيع الدخول.`, 'نعم', !active))) return;
-    await this.users.update(r.id, { active }); this.ui.toast('تم التحديث');
+    await this.users.update(this.uidOf(r), { active }); this.ui.toast('تم التحديث');
   }
+  /** rows from Coll carry the document id in `id`; profiles carry it in `uid` */
+  protected uidOf(r: UserRow) { return (r as any).uid ?? r.id; }
   protected isUserOnly(r: UserRow) { return !!r.email && r.email.endsWith('@' + USER_DOMAIN); }
   async remove(r: UserRow) {
     if (!(await this.ui.confirm(`حذف المستخدم ${r.name}؟ سيفقد الدخول للنظام فوراً.`, 'حذف', true))) return;
     try {
-      await deleteDoc(doc(db, `${PREFIX}_users`, r.uid));
+      await deleteDoc(doc(db, `${PREFIX}_users`, this.uidOf(r)));
       this.ui.toast('تم حذف المستخدم');
     } catch (e) { this.ui.error(e); }
   }
