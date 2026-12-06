@@ -43,6 +43,13 @@ import { Data, type Customer } from '../data';
   `,
 })
 export class Customers {
+  async del(c: Customer) {
+    if (c.balance > 0) return this.ui.error('لا يمكن حذف عميل عليه رصيد آجل. حصّل الرصيد أولاً.');
+    const used = this.d.sales.items().some((s) => s.customerId === c.id);
+    if (used) return this.ui.error('لا يمكن حذف عميل له فواتير مسجلة. الفواتير تبقى في السجل.');
+    if (!(await this.ui.confirm('حذف العميل ' + c.name + '؟', 'حذف', true))) return;
+    try { await this.d.customers.remove(c.id); this.ui.toast('تم حذف العميل'); } catch (e) { this.ui.error(e); }
+  }
   protected d = inject(Data);
   protected auth = inject(Auth);
   private ui = inject(Ui);
@@ -69,6 +76,7 @@ export class Customers {
   protected acts = computed<RowAction<Customer>[]>(() => [
     ...(this.auth.can('customers.pay') ? [{ label: 'تحصيل', icon: '💵', kind: 'success' as const, show: (c: Customer) => c.balance > 0, run: (c: Customer) => this.pay.set(c) }] : []),
     ...(this.auth.can('customers.edit') ? [{ label: 'تعديل', icon: '✏', run: (c: Customer) => this.form.set({ ...c }) }] : []),
+    ...(this.auth.can('customers.edit') ? [{ label: 'حذف', icon: '🗑', kind: 'danger' as const, run: (c: Customer) => this.del(c) }] : []),
   ]);
   live(c: Customer) { return this.d.customers.get(c.id) ?? c; }
   payFields(c: Customer): Field[] {

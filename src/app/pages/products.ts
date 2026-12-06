@@ -46,6 +46,12 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
   `,
 })
 export class Products {
+  async del(p: Product) {
+    const used = this.d.sales.items().some((s) => s.items.some((i) => i.productId === p.id));
+    if (used) return this.ui.error('لا يمكن حذف صنف له حركة بيع مسجلة. أوقفه بدل حذفه.');
+    if (!(await this.ui.confirm('حذف الصنف ' + p.name + ' نهائياً؟', 'حذف', true))) return;
+    try { await this.d.products.remove(p.id); this.ui.toast('تم حذف الصنف'); } catch (e) { this.ui.error(e); }
+  }
   protected d = inject(Data);
   protected auth = inject(Auth);
   private ui = inject(Ui);
@@ -70,6 +76,7 @@ export class Products {
       { label: 'تفعيل', icon: '✅', show: (p: Product) => !p.active, run: (p: Product) => this.setActive(p, true) },
     ] : []),
     { label: 'ملصق باركود', icon: '🏷', run: (p: Product) => this.label(p) },
+    ...(this.auth.can('products.edit') ? [{ label: 'حذف', icon: '🗑', kind: 'danger' as const, run: (p: Product) => this.del(p) }] : []),
   ]);
   protected catCols: Col<Category>[] = [
     { label: 'القسم', val: (c) => c.name },
