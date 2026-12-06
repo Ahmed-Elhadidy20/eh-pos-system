@@ -26,16 +26,22 @@ export const demoColls = (d: Data): Coll<any>[] => [
 
 export const demoCount = (d: Data) => d.products.items().filter((p: any) => p.demo).length;
 
-export async function clearDemo(d: Data) {
+export const demoTotal = (d: Data) => demoColls(d).reduce((n, c) => n + (c.items() as any[]).filter((x) => x.demo).length, 0);
+
+/** يمسح كل السجلات التجريبية. يتخطى أي سجل ترفضه القواعد ويستمر، ويرجع عدد ما مُسح وما فشل. */
+export async function clearDemo(d: Data, onProgress?: (done: number, total: number) => void) {
+  const all: { c: Coll<any>; id: string }[] = [];
+  for (const c of demoColls(d)) for (const it of c.items() as any[]) if (it.demo) all.push({ c, id: it.id });
+  const total = all.length;
   let n = 0;
   let failed = 0;
-  for (const c of demoColls(d)) {
-    for (const it of c.items() as any[]) {
-      if (!it.demo) continue;
-      try { await c.remove(it.id); n++; } catch { failed++; }
-    }
+  for (let i = 0; i < all.length; i += 12) {
+    const chunk = all.slice(i, i + 12);
+    const res = await Promise.allSettled(chunk.map((x) => x.c.remove(x.id)));
+    for (const r of res) { if (r.status === 'fulfilled') n++; else failed++; }
+    onProgress?.(Math.min(i + 12, total), total);
   }
-  return { deleted: n, failed };
+  return { deleted: n, failed, total };
 }
 
 const CATS = [

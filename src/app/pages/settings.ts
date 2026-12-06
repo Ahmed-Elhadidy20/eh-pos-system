@@ -3,7 +3,7 @@ import { Data } from '../data';
 import { Meta } from '../core/meta-store';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
-import { clearDemo, demoCount, seedDemo } from '../seed';
+import { clearDemo, demoCount, demoTotal, seedDemo } from '../seed';
 import { shrinkImage } from '../core/img';
 
 @Component({
@@ -34,14 +34,15 @@ import { shrinkImage } from '../core/img';
       <p>
         الحالة:
         @if (count() > 0) {
-          <b>البيانات التجريبية محمّلة ({{ count() }} صنف)</b>
+          <b>البيانات التجريبية محمّلة ({{ count() }} صنف · {{ total() }} سجل)</b>
         } @else {
           <b>لا توجد بيانات تجريبية</b>
         }
       </p>
+      @if (prog(); as p) { <div class="hint-box" style="margin-bottom:10px">جارٍ المسح… {{ p.done }} من {{ p.total }}</div> }
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn" [disabled]="busy() || count() > 0" (click)="seed()">تحميل بيانات تجريبية</button>
-        <button class="btn danger" [disabled]="busy() || count() === 0" (click)="clear()">حذف البيانات التجريبية والبدء من جديد</button>
+        <button class="btn danger" [disabled]="busy() || total() === 0" (click)="clear()">مسح البيانات التجريبية</button>
       </div>
     </div>
   `,
@@ -53,6 +54,8 @@ export class Settings {
   private auth = inject(Auth);
   protected busy = signal(false);
   protected count = computed(() => demoCount(this.data));
+  protected total = computed(() => demoTotal(this.data));
+  protected prog = signal<{ done: number; total: number } | null>(null);
 
   protected logo = computed(() => String(this.meta.settings()['logo'] ?? ''));
   async pickLogo(e: Event) {
@@ -95,13 +98,15 @@ export class Settings {
   }
 
   async clear() {
-    if (!(await this.ui.confirm('حذف كل السجلات التجريبية؟ لن تُحذف أي بيانات أدخلتها بنفسك.', 'حذف', true))) return;
+    const t = this.total();
+    if (!(await this.ui.confirm(`مسح ${t} سجل تجريبي مرة واحدة؟ (أصناف، أقسام، عملاء، موردون، فواتير، مشتريات، ورديات وحركة خزينة). لن تُمس أي بيانات أدخلتها بنفسك.`, 'مسح', true))) return;
     this.busy.set(true);
     try {
-      const r = await clearDemo(this.data);
-      if (r.failed) this.ui.error(`تم حذف ${r.deleted} سجل، وتعذر حذف ${r.failed} سجل بسبب صلاحيات القواعد`);
-      else this.ui.toast('تم حذف ' + r.deleted + ' سجل تجريبي');
+      const r = await clearDemo(this.data, (done, total) => this.prog.set({ done, total }));
+      if (r.failed) this.ui.error(`تم مسح ${r.deleted} سجل، وتعذر مسح ${r.failed} سجل بسبب صلاحيات القواعد`);
+      else this.ui.toast('تم مسح ' + r.deleted + ' سجل تجريبي. النظام فاضي وجاهز للتسليم');
     } catch (e) { this.ui.error(e); }
+    this.prog.set(null);
     this.busy.set(false);
   }
 }
