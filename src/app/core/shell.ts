@@ -53,7 +53,7 @@ export class LoginPage {
   protected busy = signal(false);
   protected msg = signal(''); protected isErr = signal(false);
   protected fields: Field[] = [
-    { key: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, full: true },
+    { key: 'email', label: 'البريد الإلكتروني أو اسم المستخدم', type: 'text', required: true, full: true },
     { key: 'password', label: 'كلمة المرور', type: 'password', required: true, full: true },
   ];
   async login(v: Record<string, any>) {

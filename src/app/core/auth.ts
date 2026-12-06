@@ -6,9 +6,9 @@ import {
 import { doc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
 import { Coll } from './store';
-import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX } from '../meta';
+import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
 
-export interface Profile { uid: string; name: string; email: string; role: string; active: boolean; phone?: string }
+export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
 export type AuthState = 'loading' | 'out' | 'noprofile' | 'inactive' | 'in';
 
 export function authMessage(e: unknown): string {
@@ -100,7 +100,13 @@ export class Auth {
     await b.commit();
   }
 
-  login(email: string, password: string) { return signInWithEmailAndPassword(fbAuth, email.trim(), password); }
+  /** Accepts an email or a bare username. Usernames map to an internal, non-mailbox address. */
+  login(id: string, password: string) {
+    const v = id.trim();
+    return signInWithEmailAndPassword(fbAuth, v.includes('@') ? v : `${v.toLowerCase()}@${USER_DOMAIN}`, password);
+  }
+  /** True when this profile signs in with a username and has no real mailbox. */
+  isUsernameAccount(p: Profile | null) { return !!p && !!p.email && p.email.endsWith('@' + USER_DOMAIN); }
   logout() { return signOut(fbAuth); }
   reset(email: string) { return sendPasswordResetEmail(fbAuth, email.trim()); }
 
@@ -111,14 +117,20 @@ export class Auth {
   }
 
   /** Admin creates a login for a staff member; the admin stays signed in. */
-  async createUser(v: { name: string; email: string; password: string; role: string; phone?: string }) {
+  async createUser(v: { name: string; username?: string; email?: string; password: string; role: string; phone?: string }) {
+    const uname = (v.username ?? '').trim().toLowerCase();
+    const email = (v.email ?? '').trim() || `${uname}@${USER_DOMAIN}`;
+    if (uname && !/^[a-z0-9._-]{3,24}$/.test(uname)) throw new Error('اسم المستخدم: 3 إلى 24 حرفاً إنجليزياً أو رقماً بدون مسافات');
+    if (uname && this.usernameTaken(uname)) throw new Error('اسم المستخدم مستخدم بالفعل');
     const sa = secondaryAuth();
-    const cred = await createUserWithEmailAndPassword(sa, v.email.trim(), v.password);
+    const cred = await createUserWithEmailAndPassword(sa, email, v.password);
     try {
       await setDoc(doc(db, `${PREFIX}_users`, cred.user.uid), {
-        name: v.name, email: v.email.trim(), role: v.role, active: true, phone: v.phone ?? '',
+        name: v.name, email, username: uname || null, role: v.role, active: true, phone: v.phone ?? '',
         createdAt: new Date().toISOString(),
       });
     } finally { await signOut(sa); }
   }
+  /** Set by the users page so createUser can refuse a duplicate username. */
+  usernameTaken: (u: string) => boolean = () => false;
 }

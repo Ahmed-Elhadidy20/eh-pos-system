@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Auth, authMessage, type Profile } from './auth';
 import { Coll } from './store';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from './ui';
-import { DEFAULT_ROLES, PERMS, PREFIX, ROLE_LABELS } from '../meta';
+import { DEFAULT_ROLES, PERMS, PREFIX, ROLE_LABELS, USER_DOMAIN } from '../meta';
 import { dateAr } from './fmt';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase';
@@ -33,12 +33,14 @@ export class UsersPage {
   private ui = inject(Ui);
   private users = new Coll<UserRow>(`${PREFIX}_users`, 'users.view');
   private roles = new Coll<Role>(`${PREFIX}_roles`, '');
+  constructor() { this.auth.usernameTaken = (u) => this.users.items().some((x) => (x.username ?? '').toLowerCase() === u); }
   protected form = signal<Record<string, any> | null>(null);
   protected busy = signal(false);
   protected rows = computed(() => this.users.items());
   protected cols: Col<UserRow>[] = [
     { label: 'الاسم', val: (r) => r.name },
-    { label: 'البريد', val: (r) => r.email, cls: 'ltr' },
+    { label: 'اسم المستخدم', val: (r) => r.username || '—', cls: 'ltr' },
+    { label: 'البريد', val: (r) => this.isUserOnly(r) ? '—' : r.email, cls: 'ltr' },
     { label: 'الهاتف', val: (r) => r.phone ?? '' },
     { label: 'الدور', val: (r) => this.roleName(r.role) },
     { label: 'الحالة', badge: (r) => (r.active ? { t: 'نشط', k: 'success' } : { t: 'موقوف', k: 'danger' }) },
@@ -48,14 +50,16 @@ export class UsersPage {
     { label: 'تعديل', icon: '✏️', run: (r) => this.form.set({ ...r }) },
     { label: 'إيقاف', icon: '⛔', kind: 'danger', show: (r) => r.active && r.uid !== this.auth.profile()?.uid, run: (r) => this.toggle(r, false) },
     { label: 'تفعيل', icon: '✅', kind: 'success', show: (r) => !r.active, run: (r) => this.toggle(r, true) },
-    { label: 'إعادة تعيين كلمة المرور', icon: '📧', run: (r) => this.resetPw(r) },
+    { label: 'إعادة تعيين كلمة المرور', icon: '📧', show: (r) => !this.isUserOnly(r), run: (r) => this.resetPw(r) },
+    { label: 'حذف', icon: '🗑', kind: 'danger', show: (r) => r.uid !== this.auth.profile()?.uid && r.role !== 'admin', run: (r) => this.remove(r) },
   ] : []);
   protected fields = computed<Field[]>(() => {
     const isNew = !this.form()?.['id'];
     return [
       { key: 'name', label: 'الاسم الكامل', required: true, minLen: 3 },
       { key: 'phone', label: 'الهاتف', type: 'tel' },
-      { key: 'email', label: 'البريد الإلكتروني', type: 'email', required: true, readonly: !isNew, full: true },
+      { key: 'username', label: 'اسم المستخدم', required: isNew, readonly: !isNew, full: true, hint: 'حروف إنجليزية أو أرقام، 3 إلى 24. يدخل به الموظف بدل البريد.' },
+      { key: 'email', label: 'البريد الإلكتروني (اختياري)', type: 'text', required: false, readonly: !isNew, full: true, hint: 'اتركه فارغاً لموظف باسم مستخدم فقط.' },
       ...(isNew ? [{ key: 'password', label: 'كلمة المرور المبدئية', type: 'password' as const, required: true, minLen: 6, full: true, hint: '6 أحرف على الأقل. يستطيع المستخدم تغييرها بعد الدخول.' }] : []),
       { key: 'role', label: 'الدور', type: 'select', required: true, options: this.roleOptions(), full: true },
     ];
@@ -80,6 +84,14 @@ export class UsersPage {
   async toggle(r: UserRow, active: boolean) {
     if (!(await this.ui.confirm(active ? `تفعيل ${r.name}؟` : `إيقاف ${r.name}؟ لن يستطيع الدخول.`, 'نعم', !active))) return;
     await this.users.update(r.id, { active }); this.ui.toast('تم التحديث');
+  }
+  protected isUserOnly(r: UserRow) { return !!r.email && r.email.endsWith('@' + USER_DOMAIN); }
+  async remove(r: UserRow) {
+    if (!(await this.ui.confirm(`حذف المستخدم ${r.name}؟ سيفقد الدخول للنظام فوراً.`, 'حذف', true))) return;
+    try {
+      await deleteDoc(doc(db, `${PREFIX}_users`, r.uid));
+      this.ui.toast('تم حذف المستخدم');
+    } catch (e) { this.ui.error(e); }
   }
   async resetPw(r: UserRow) {
     try { await this.auth.reset(r.email); this.ui.toast('أُرسل رابط إعادة التعيين إلى ' + r.email); } catch (e) { this.ui.toast(authMessage(e), 'err'); }

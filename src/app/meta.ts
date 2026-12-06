@@ -1,5 +1,6 @@
 /** System identity, navigation and permission catalogue. Core code imports these names. */
 export const PREFIX = 'possys';
+export const USER_DOMAIN = 'users.' + PREFIX + '.app';
 export const APP_TITLE = 'نظام نقاط البيع';
 export const APP_ICON = '🛒';
 export const ADMIN_EMAIL = 'elhaddidiahmed@gmail.com';
