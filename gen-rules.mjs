@@ -80,15 +80,18 @@ for (const s of cfg.systems) {
 }
 
 out += `
-    // ============ legacy demo collections (earlier single-page demos) ============
-    // Public read, any signed-in user may write. The regex deliberately does not match the
-    // new "possys_"/"clinicsys_" collections above.
-    match /{col}/{doc} {
-      allow read: if col.matches(${q(cfg.legacyRegex)});
-      allow write: if request.auth != null && col.matches(${q(cfg.legacyRegex)});
-    }
-  }
+    // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
+    // Explicit names only - no wildcard, so a collection added later can never inherit
+    // access by accident. Reads and writes both require a signed-in user; the three demo
+    // apps sign in anonymously before their first read, so a visitor still sees the demo.
+    // Never add a collection holding real customer or patient data to this list.
+`;
+for (const c of cfg.demoCollections) {
+  out += `    match /${c}/{doc} { allow read, write: if request.auth != null; }\n`;
+}
+out += `  }
 }
 `;
+
 writeFileSync(new URL('./firestore.rules', import.meta.url), out);
 console.log('wrote firestore.rules', out.length, 'bytes');
