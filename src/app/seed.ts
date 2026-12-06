@@ -31,7 +31,11 @@ export const demoTotal = (d: Data) => demoColls(d).reduce((n, c) => n + (c.items
 /** يمسح كل السجلات التجريبية. يتخطى أي سجل ترفضه القواعد ويستمر، ويرجع عدد ما مُسح وما فشل. */
 export async function clearDemo(d: Data, onProgress?: (done: number, total: number) => void) {
   const all: { c: Coll<any>; id: string }[] = [];
-  for (const c of demoColls(d)) for (const it of c.items() as any[]) if (it.demo) all.push({ c, id: it.id });
+  for (const c of demoColls(d)) {
+    let docs: { id: string; data: any }[] = [];
+    try { docs = await c.allDocs(); } catch { docs = (c.items() as any[]).map((x) => ({ id: x.id, data: x })); }
+    for (const doc of docs) if (doc.data?.demo) all.push({ c, id: doc.id });
+  }
   const total = all.length;
   let n = 0;
   let failed = 0;

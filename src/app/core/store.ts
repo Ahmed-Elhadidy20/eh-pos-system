@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import {
-  collection, deleteDoc, doc, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
+  collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
 } from 'firebase/firestore';
 import { db, fbAuth } from './firebase';
 
@@ -76,4 +76,9 @@ export class Coll<T extends Base> {
     await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));
   }
   async remove(id: string) { await settle(deleteDoc(this.ref(id))); }
+  /** كل مستندات المجموعة مع بياناتها، بغض النظر عن نافذة التاريخ المحمّلة في الشاشة. */
+  async allDocs(): Promise<{ id: string; data: any }[]> {
+    const snap = await getDocs(query(collection(db, this.name)));
+    return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  }
 }

@@ -98,8 +98,7 @@ export class Settings {
   }
 
   async clear() {
-    const t = this.total();
-    if (!(await this.ui.confirm(`مسح ${t} سجل تجريبي مرة واحدة؟ (أصناف، أقسام، عملاء، موردون، فواتير، مشتريات، ورديات وحركة خزينة). لن تُمس أي بيانات أدخلتها بنفسك.`, 'مسح', true))) return;
+    if (!(await this.ui.confirm(`مسح كل السجلات التجريبية مرة واحدة؟ (أصناف، أقسام، عملاء، موردون، فواتير، مشتريات، ورديات وحركة خزينة). لن تُمس أي بيانات أدخلتها بنفسك.`, 'مسح', true))) return;
     this.busy.set(true);
     try {
       const r = await clearDemo(this.data, (done, total) => this.prog.set({ done, total }));
