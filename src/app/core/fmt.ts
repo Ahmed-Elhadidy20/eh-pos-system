@@ -35,6 +35,13 @@ export const ageFrom = (birth: string) => {
   if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--;
   return a;
 };
+/** Doctor display name with exactly one "د." prefix. */
+export function docName(n: string | null | undefined): string {
+  const s = (n ?? '').trim();
+  if (!s) return '';
+  return /^د\.?\s/.test(s) ? s : 'د. ' + s;
+}
+
 export const esc = (s: unknown) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 export const uniq = <T>(a: T[]) => [...new Set(a)];

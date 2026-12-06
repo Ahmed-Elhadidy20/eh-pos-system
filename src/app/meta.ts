@@ -55,9 +55,9 @@ export const NAV: { path: string; label: string; ico: string; perm?: string }[] 
 ];
 
 export const SETTINGS_DEFAULTS = {
-  storeName: 'متجري',
-  address: '',
-  phone: '',
+  storeName: 'سوبر ماركت النور',
+  address: 'شارع الجيش، المنصورة',
+  phone: '01001234567',
   taxRate: 0,
   receiptFooter: 'شكراً لزيارتكم',
   allowNegativeStock: false,

@@ -20,7 +20,8 @@ export function printDoc(title: string, body: string, width: '80mm' | 'A4' | 'A5
     th, td { padding: ${receipt ? '2px 1px' : a5 ? '4px 5px' : '6px 8px'}; text-align: right; ${receipt ? '' : 'border: 1px solid #ccc;'} vertical-align: top; }
     ${receipt ? 'th { border-bottom: 1px dashed #000; } tr.tot td { border-top: 1px dashed #000; font-weight: 700; }' : 'th { background: #f1f1f1; }'}
     hr { border: 0; border-top: 1px dashed #666; margin: 6px 0; }
-    .row { display: flex; justify-content: space-between; gap: 8px; }
+    .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+    .row > * { white-space: nowrap; }
     .box { border: 1px solid #aaa; border-radius: 6px; padding: 8px 10px; margin: 6px 0; }
     .sig { margin-top: 40px; display: flex; justify-content: space-between; } .sig div { width: 40%; border-top: 1px solid #000; text-align: center; padding-top: 4px; }
     .rx { font-size: 15px; line-height: 1.9; }
