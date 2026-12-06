@@ -90,7 +90,7 @@ export class LoginPage {
           <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة">☰</button>
           <h1>{{ pageTitle() }}</h1>
           <button class="btn sm tb-act" (click)="pw.set(true)" title="كلمة المرور"><span>🔑</span><span class="lbl">كلمة المرور</span></button>
-          <button class="btn sm tb-act" (click)="auth.logout()" title="خروج"><span>🚪</span><span class="lbl">خروج</span></button>
+          <button class="btn sm tb-act" (click)="auth.logout()" title="خروج"><span class="lbl">خروج</span></button>
         </header>
         <main class="page"><router-outlet /></main>
       </div>
