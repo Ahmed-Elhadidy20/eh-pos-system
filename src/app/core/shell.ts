@@ -89,8 +89,8 @@ export class LoginPage {
         <header class="topbar no-print">
           <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة">☰</button>
           <h1>{{ pageTitle() }}</h1>
-          <button class="btn sm" (click)="pw.set(true)">🔑 كلمة المرور</button>
-          <button class="btn sm" (click)="auth.logout()">خروج</button>
+          <button class="btn sm tb-act" (click)="pw.set(true)" title="كلمة المرور"><span>🔑</span><span class="lbl">كلمة المرور</span></button>
+          <button class="btn sm tb-act" (click)="auth.logout()" title="خروج"><span>⏻</span><span class="lbl">خروج</span></button>
         </header>
         <main class="page"><router-outlet /></main>
       </div>

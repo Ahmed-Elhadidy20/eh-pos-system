@@ -164,6 +164,9 @@ tbody tr:hover { background: var(--brand-soft); }
   .topbar { padding: 10px 12px; gap: 10px; }
   .topbar h1 { font-size: 17px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topbar .row { display: none; }
+  .topbar .tb-act .lbl { display: none; }
+  .topbar .tb-act { padding: 6px 9px; font-size: 15px; flex-shrink: 0; }
+  .topbar h1 { text-align: center; }
   .form-grid { grid-template-columns: 1fr; }
   .card { padding: 14px; }
   .toolbar > .input, .toolbar > .select { width: 100% !important; flex: 1 1 100%; }
