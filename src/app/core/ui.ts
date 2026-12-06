@@ -258,6 +258,7 @@ export interface RowAction<T = any> {
   `,
 })
 export class AppTable {
+  private ui = inject(Ui);
   protected icoClass = icoClass;
   rows = input.required<any[]>();
   cols = input.required<Col[]>();
@@ -312,7 +313,7 @@ export class AppTable {
     };
   }
   async doExport(fmt: 'xlsx' | 'pdf' | 'csv') {
-    const ui = this.injectorUi();
+    const ui = this.ui;
     this.busy.set(true);
     try {
       const doc = this.docFor();
@@ -323,5 +324,5 @@ export class AppTable {
     } catch (e) { ui.error(e); }
     this.busy.set(false);
   }
-  private injectorUi() { return inject(Ui); }
+
 }

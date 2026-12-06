@@ -1,5 +1,5 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
-import { AppForm, Modal, Ui } from '../core/ui';
+import { AppForm, Modal, Ui, type Field } from '../core/ui';
 import { money, num, round2, sumBy } from '../core/fmt';
 import { Data, type Customer, type Product, type SaleItem } from '../data';
 import { printReceipt } from '../receipt';
@@ -62,6 +62,33 @@ const HELD_KEY = 'possys.held';
             @if (taxRate() > 0) { <div class="row"><span class="sp">ضريبة {{ taxRate() }}٪</span><b>{{ money(tax()) }}</b></div> }
             <div class="row total"><span class="sp">الإجمالي</span><b>{{ money(total()) }}</b></div>
           </div>
+          <div class="cust-box">
+            @if (custSel(); as c) {
+              <div class="cust-picked">
+                <div style="min-width:0">
+                  <div class="bold"><i class="ic ic-user"></i> {{ c.name }}</div>
+                  <div class="muted small ltr">{{ c.phone }}@if (c.balance > 0) { · عليه {{ money(c.balance) }} }</div>
+                </div>
+                <button class="btn sm" type="button" (click)="clearCust()">تغيير</button>
+              </div>
+            } @else {
+              <label class="cust-lbl">العميل (اختياري)</label>
+              <div class="cust-wrap">
+                <input class="input" type="text" autocomplete="off" placeholder="اكتب حرفين من اسم العميل أو رقم هاتفه" [value]="cq()" (input)="onCq($any($event.target).value)" (focus)="cOpen.set(true)" />
+                @if (cOpen() && cq().trim().length >= 2) {
+                  <div class="cust-list">
+                    @for (m of custMatches(); track m.id) {
+                      <button type="button" class="cust-item" (click)="pick(m)">
+                        <span class="bold">{{ m.name }}</span>
+                        <span class="muted small ltr">{{ m.phone }}@if (m.balance > 0) { · {{ money(m.balance) }} }</span>
+                      </button>
+                    } @empty { <div class="cust-none">لا يوجد عميل مطابق</div> }
+                    <button type="button" class="cust-new" (click)="openNew()"><i class="ic ic-plus"></i> عميل جديد{{ cq().trim() ? ' «' + cq().trim() + '»' : '' }}</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
           <div class="row" style="gap:8px">
             <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="pay()"><i class="ic ic-card"></i> دفع</button>
             <button class="btn" [disabled]="!lines().length" (click)="hold()"><i class="ic ic-clock"></i> تعليق</button>
@@ -104,6 +131,11 @@ const HELD_KEY = 'possys.held';
         <div class="actions"><button class="btn success" [disabled]="!!payError() || busy()" (click)="finish()">{{ busy() ? 'جارٍ الحفظ…' : 'تأكيد وإصدار الفاتورة' }}</button><button class="btn" (click)="paying.set(false)">رجوع</button></div>
       </app-modal>
     }
+    @if (newCust()) {
+      <app-modal title="عميل جديد" width="440px" (closed)="newCust.set(false)">
+        <app-form [fields]="ncFields" [value]="{}" submitLabel="تسجيل وربط بالفاتورة" (save)="saveNewCust($event)" (cancel)="newCust.set(false)" />
+      </app-modal>
+    }
   `,
   styles: [`
     .pos-split { grid-template-columns: 1fr 400px; }
@@ -125,6 +157,15 @@ const HELD_KEY = 'possys.held';
     .sum { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border); padding-top: 10px; }
     .total { font-size: 20px; font-weight: 800; color: var(--brand); }
     .pay-total { text-align: center; font-size: 30px; font-weight: 800; color: var(--brand); margin-bottom: 12px; }
+    .cust-box { border-top: 1px dashed var(--border); padding-top: 10px; }
+    .cust-lbl { font-size: 12px; font-weight: 700; color: var(--muted); display: block; margin-bottom: 6px; }
+    .cust-wrap { position: relative; }
+    .cust-list { position: absolute; z-index: 30; inset-inline: 0; top: calc(100% + 4px); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; max-height: 260px; overflow-y: auto; }
+    .cust-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; text-align: start; background: none; border: none; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    .cust-item:hover { background: var(--brand-soft); }
+    .cust-none { padding: 10px 12px; color: var(--muted); font-size: 13px; }
+    .cust-new { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; background: var(--brand-soft); color: var(--brand); border: none; padding: 11px 12px; font-weight: 800; }
+    .cust-picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; }
     @media (max-width: 980px) { .pos-split { grid-template-columns: 1fr; } .cart { position: static; } .tiles { max-height: 44vh; } }
   `],
 })
@@ -141,6 +182,32 @@ export class Cashier {
   protected paying = signal(false);
   protected busy = signal(false);
   protected custId = signal('');
+  protected cq = signal('');
+  protected cOpen = signal(false);
+  protected newCust = signal(false);
+  protected ncFields: Field[] = [
+    { key: 'name', label: 'اسم العميل', required: true, minLen: 2, full: true },
+    { key: 'phone', label: 'رقم الهاتف', type: 'tel', required: true, full: true },
+  ];
+  protected custSel = computed(() => this.d.customers.get(this.custId()));
+  protected custMatches = computed(() => {
+    const q = this.cq().trim().toLowerCase();
+    if (q.length < 2) return [];
+    return this.d.customers.items()
+      .filter((c) => (c.name ?? '').toLowerCase().includes(q) || (c.phone ?? '').includes(q))
+      .slice(0, 6);
+  });
+  onCq(v: string) { this.cq.set(v); this.cOpen.set(true); }
+  pick(c: Customer) { this.custId.set(c.id); this.cq.set(''); this.cOpen.set(false); }
+  clearCust() { this.custId.set(''); this.cq.set(''); this.cOpen.set(false); }
+  openNew() { this.newCust.set(true); }
+  async saveNewCust(v: Record<string, any>) {
+    try {
+      const id = await this.d.customers.add({ name: String(v['name']).trim(), phone: String(v['phone']).trim(), address: '', creditLimit: 0, balance: 0, notes: '' });
+      this.custId.set(id); this.newCust.set(false); this.cq.set(''); this.cOpen.set(false);
+      this.ui.toast('تم تسجيل العميل وربطه بالفاتورة');
+    } catch (e) { this.ui.error(e); }
+  }
   protected p = { cash: 0, card: 0, credit: 0 };
   private pv = signal(0);
   protected held = signal<Held[]>(JSON.parse(localStorage.getItem(HELD_KEY) ?? '[]'));
@@ -207,7 +274,7 @@ export class Cashier {
   remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); }
   setDiscount(v: string) { this.discount.set(Math.min(this.subtotal(), Math.max(0, Number(v) || 0))); }
   async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
-  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.scan()?.nativeElement.focus(); }
+  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); this.cOpen.set(false); this.scan()?.nativeElement.focus(); }
 
   hold() {
     const h: Held = { id: Date.now(), at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), lines: this.lines(), discount: this.discount(), customerId: this.custId() };
