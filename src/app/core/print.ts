@@ -18,6 +18,8 @@ export function printDoc(title: string, body: string, width: '80mm' | 'A4' | 'A5
     .c { text-align: center; } .muted { color: #555; } .b { font-weight: 700; } .l { text-align: left; }
     table { width: 100%; border-collapse: collapse; margin: 6px 0; }
     th, td { padding: ${receipt ? '2px 1px' : a5 ? '4px 5px' : '6px 8px'}; text-align: right; ${receipt ? '' : 'border: 1px solid #ccc;'} vertical-align: top; }
+    td + td, th + th { white-space: nowrap; }
+    ${receipt ? 'table { font-size: 11px; }' : ''}
     ${receipt ? 'th { border-bottom: 1px dashed #000; } tr.tot td { border-top: 1px dashed #000; font-weight: 700; }' : 'th { background: #f1f1f1; }'}
     hr { border: 0; border-top: 1px dashed #666; margin: 6px 0; }
     .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
