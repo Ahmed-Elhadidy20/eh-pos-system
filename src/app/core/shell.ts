@@ -49,6 +49,7 @@ export const homeGuard: CanActivateFn = async () => {
 })
 export class LoginPage {
   protected auth = inject(Auth);
+  private router = inject(Router);
   protected title = APP_TITLE; protected icon = APP_ICON; protected icoClass = icoClass;
   protected mode = signal<'login' | 'reset'>('login');
   protected busy = signal(false);
@@ -59,7 +60,7 @@ export class LoginPage {
   ];
   async login(v: Record<string, any>) {
     this.busy.set(true); this.msg.set('');
-    try { await this.auth.login(v['email'], v['password']); }
+    try { await this.auth.login(v['email'], v['password']); await this.router.navigateByUrl('/'); }
     catch (e) { this.msg.set(authMessage(e)); this.isErr.set(true); }
     this.busy.set(false);
   }
