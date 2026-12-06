@@ -197,17 +197,18 @@ service cloud.firestore {
 
     // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
     // Explicit names only - no wildcard, so a collection added later can never inherit
-    // access by accident. Reads and writes both require a signed-in user; the three demo
-    // apps sign in anonymously before their first read, so a visitor still sees the demo.
+    // access by accident. These nine hold demo data only: every name and phone in them is a
+    // placeholder (مريض تجريبي / عميل تجريبي / 01000000001), never a real person.
+    // Reads are public so the demos keep working without a login; writes still need a user.
     // Never add a collection holding real customer or patient data to this list.
-    match /dashboard_products/{doc} { allow read, write: if request.auth != null; }
-    match /dashboard_customers/{doc} { allow read, write: if request.auth != null; }
-    match /dashboard_orders/{doc} { allow read, write: if request.auth != null; }
-    match /pos_items/{doc} { allow read, write: if request.auth != null; }
-    match /pos_sales/{doc} { allow read, write: if request.auth != null; }
-    match /clinic_doctors/{doc} { allow read, write: if request.auth != null; }
-    match /clinic_patients/{doc} { allow read, write: if request.auth != null; }
-    match /clinic_appts/{doc} { allow read, write: if request.auth != null; }
-    match /clinic_invoices/{doc} { allow read, write: if request.auth != null; }
+    match /dashboard_products/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_customers/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_orders/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_items/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_sales/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_doctors/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_patients/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_appts/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_invoices/{doc} { allow read: if true; allow write: if request.auth != null; }
   }
 }
