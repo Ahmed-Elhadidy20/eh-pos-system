@@ -82,12 +82,13 @@ for (const s of cfg.systems) {
 out += `
     // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
     // Explicit names only - no wildcard, so a collection added later can never inherit
-    // access by accident. Reads and writes both require a signed-in user; the three demo
-    // apps sign in anonymously before their first read, so a visitor still sees the demo.
+    // access by accident. These nine hold demo data only: every name and phone in them is a
+    // placeholder (مريض تجريبي / عميل تجريبي / 01000000001), never a real person.
+    // Reads are public so the demos keep working without a login; writes still need a user.
     // Never add a collection holding real customer or patient data to this list.
 `;
 for (const c of cfg.demoCollections) {
-  out += `    match /${c}/{doc} { allow read, write: if request.auth != null; }\n`;
+  out += `    match /${c}/{doc} { allow read: if true; allow write: if request.auth != null; }\n`;
 }
 out += `  }
 }
