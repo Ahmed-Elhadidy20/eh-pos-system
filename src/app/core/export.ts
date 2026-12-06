@@ -4,6 +4,8 @@ let xlsxLib: any = null;
 async function loadXlsx() { return (xlsxLib ??= await import('xlsx')); }
 
 export const AppInfo = { org: 'النظام' };
+/** اسم المؤسسة الظاهر في ترويسة ملفات التصدير — يُحدَّث من الإعدادات. */
+export const OrgName = { value: '' };
 
 export interface XCol { label: string; val?: (r: any) => any; raw?: (r: any) => any; badge?: (r: any) => { t: string; k: string } | null | undefined }
 export interface XDoc { org: string; title: string; cols: XCol[]; rows: any[]; meta?: string[]; fileName: string }

@@ -1,5 +1,5 @@
 import { dateTimeAr, esc, money, num } from './core/fmt';
-import { printDoc } from './core/print';
+import { logoTag, printDoc } from './core/print';
 import type { Sale, Return } from './data';
 
 export function printReceipt(s: Sale, set: Record<string, any>) {
@@ -11,7 +11,7 @@ export function printReceipt(s: Sale, set: Record<string, any>) {
     s.change > 0 ? `<div class="row"><span>الباقي للعميل</span><span>${money(s.change)}</span></div>` : '',
   ].join('');
   printDoc('فاتورة ' + s.no, `
-    <h1>${esc(set['storeName'])}</h1>
+    ${logoTag(set['logo'], 40)}<h1>${esc(set['storeName'])}</h1>
     <div class="c muted">${esc(set['address'] ?? '')} ${set['phone'] ? '· ' + esc(set['phone']) : ''}</div>
     <hr>
     <div class="row"><span>فاتورة رقم ${num(s.no)}</span><span>${dateTimeAr(s.at)}</span></div>

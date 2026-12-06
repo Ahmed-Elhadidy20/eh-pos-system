@@ -1,5 +1,9 @@
 import { esc } from './fmt';
 
+/** شعار المؤسسة أعلى المستند المطبوع (صورة مصغّرة محفوظة في الإعدادات). */
+export const logoTag = (src?: string, h = 54) =>
+  src ? `<div class="c"><img src="${src}" alt="" style="max-height:${h}px;max-width:70%;object-fit:contain;margin:0 0 4px"></div>` : '';
+
 /** Print an HTML fragment through a hidden iframe. width: '80mm' for receipts, 'A4' for documents. */
 export function printDoc(title: string, body: string, width: '80mm' | 'A4' | 'A5' = 'A4') {
   const iframe = document.createElement('iframe');

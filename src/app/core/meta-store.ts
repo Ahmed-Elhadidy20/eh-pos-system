@@ -2,7 +2,8 @@ import { Injectable, signal } from '@angular/core';
 import { doc, onSnapshot, runTransaction, setDoc, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
 import { Coll } from './store';
-import { PREFIX, SETTINGS_DEFAULTS } from '../meta';
+import { ORG_KEY, PREFIX, SETTINGS_DEFAULTS } from '../meta';
+import { OrgName } from './export';
 
 /** Per-system settings document + gap-free-ish sequence counters (receipt numbers, invoice numbers...). */
 @Injectable({ providedIn: 'root' })
@@ -18,8 +19,11 @@ export class Meta {
     void poll;
   }
   private start() {
-    this.unsub = onSnapshot(doc(db, `${PREFIX}_meta`, 'settings'), (s) =>
-      this.settings.set({ ...SETTINGS_DEFAULTS, ...(s.data() ?? {}) }), () => undefined);
+    this.unsub = onSnapshot(doc(db, `${PREFIX}_meta`, 'settings'), (s) => {
+      const v = { ...SETTINGS_DEFAULTS, ...(s.data() ?? {}) };
+      this.settings.set(v);
+      OrgName.value = String(v[ORG_KEY] ?? '');
+    }, () => undefined);
   }
   get<T = any>(k: string): T { return this.settings()[k] as T; }
   save(v: Record<string, any>) { return setDoc(doc(db, `${PREFIX}_meta`, 'settings'), v, { merge: true }); }

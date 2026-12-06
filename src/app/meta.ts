@@ -54,6 +54,8 @@ export const NAV: { path: string; label: string; ico: string; perm?: string }[] 
   { path: '/settings', label: 'الإعدادات', ico: '⚙️', perm: 'settings.edit' },
 ];
 
+export const ORG_KEY = 'storeName';
+
 export const SETTINGS_DEFAULTS = {
   storeName: 'سوبر ماركت النور',
   address: 'شارع الجيش، المنصورة',
@@ -62,4 +64,5 @@ export const SETTINGS_DEFAULTS = {
   receiptFooter: 'شكراً لزيارتكم',
   allowNegativeStock: false,
   defaultMinStock: 5,
+  logo: '',
 };

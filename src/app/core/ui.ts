@@ -1,5 +1,5 @@
 import { Component, Injectable, computed, inject, input, linkedSignal, output, signal, HostListener } from '@angular/core';
-import { AppInfo, exportCsvFile, exportPdf, exportXlsx, XDoc } from './export';
+import { AppInfo, OrgName, exportCsvFile, exportPdf, exportXlsx, XDoc } from './export';
 import { icoClass } from './icons';
 
 /* ---------- toasts + confirm ---------- */
@@ -268,7 +268,7 @@ export class AppTable {
   empty = input('لا توجد بيانات');
   pageSize = input(15);
   csv = input<string>('');
-  org = input('النظام');
+  org = input('');
   title = input('تقرير');
   meta = input<string[]>([]);
   clickable = input(false);
@@ -307,7 +307,7 @@ export class AppTable {
   protected busy = signal(false);
   protected docFor(): XDoc {
     return {
-      org: this.org() || AppInfo.org, title: this.title() || this.csv(), cols: this.cols(),
+      org: this.org() || OrgName.value || AppInfo.org, title: this.title() || this.csv(), cols: this.cols(),
       rows: this.filtered(), fileName: this.csv() || 'report',
       meta: [...this.meta(), `${this.filtered().length} سجل`],
     };
