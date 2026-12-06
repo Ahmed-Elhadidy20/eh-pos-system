@@ -33,6 +33,11 @@ export class Auth {
   readonly state = signal<AuthState>('loading');
   readonly profile = signal<Profile | null>(null);
   readonly perms = signal<string[]>([]);
+  /** صحيح بعد خروج تلقائي بسبب عدم النشاط، حتى تعرض شاشة الدخول السبب. */
+  readonly expired = signal(false);
+  /** دقائق عدم النشاط قبل إنهاء الجلسة تلقائياً. */
+  readonly idleMinutes = 60;
+  private lastActive = Date.now();
   private unsubProfile?: Unsubscribe;
   private unsubRole?: Unsubscribe;
   private waiters: (() => void)[] = [];
@@ -40,6 +45,22 @@ export class Auth {
   constructor() {
     Coll.can = (p) => this.can(p);
     onAuthStateChanged(fbAuth, (u) => this.onUser(u));
+    this.watchIdle();
+  }
+
+  /** إنهاء الجلسة تلقائياً بعد فترة عدم نشاط: كاشير مفتوح لا يبقى مسجّلاً للأبد. */
+  private watchIdle() {
+    if (typeof window === 'undefined') return;
+    const bump = () => { this.lastActive = Date.now(); };
+    for (const ev of ['pointerdown', 'keydown', 'touchstart', 'wheel']) window.addEventListener(ev, bump, { passive: true });
+    setInterval(() => {
+      if (!fbAuth.currentUser) { this.lastActive = Date.now(); return; }
+      if (Date.now() - this.lastActive > this.idleMinutes * 60_000) {
+        this.lastActive = Date.now();
+        this.expired.set(true);
+        void signOut(fbAuth);
+      }
+    }, 60_000);
   }
 
   get isAdmin() { return this.profile()?.role === 'admin'; }
@@ -102,6 +123,7 @@ export class Auth {
 
   /** Accepts an email or a bare username. Usernames map to an internal, non-mailbox address. */
   login(id: string, password: string) {
+    this.expired.set(false);
     const v = id.trim();
     return signInWithEmailAndPassword(fbAuth, v.includes('@') ? v : `${v.toLowerCase()}@${USER_DOMAIN}`, password);
   }
