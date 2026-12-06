@@ -63,28 +63,78 @@
           "create": "customers.edit",
           "update": "customers.edit",
           "delete": "customers.edit",
-          "limited": [
-            {
-              "perm": "customers.pay",
-              "keys": [
-                "balance",
-                "updatedAt"
-              ]
-            },
-            {
-              "perm": "sales.create",
-              "keys": [
-                "balance",
-                "updatedAt"
-              ]
-            }
-          ]
+          "money": {
+            "field": "balance",
+            "movements": [
+              {
+                "perm": "customers.pay",
+                "coll": "cust_payments",
+                "kind": "payment",
+                "owner": "customerId",
+                "amount": "amount",
+                "sign": -1
+              },
+              {
+                "perm": "sales.create",
+                "coll": "sales",
+                "kind": "sale",
+                "owner": "customerId",
+                "amount": "credit",
+                "sign": 1
+              },
+              {
+                "perm": "returns.create",
+                "coll": "returns",
+                "kind": "return",
+                "owner": "customerId",
+                "amount": "total",
+                "sign": -1
+              },
+              {
+                "perm": "@admin",
+                "coll": "balance_moves",
+                "kind": "adjust",
+                "owner": "customerId",
+                "amount": "amount",
+                "signed": true
+              }
+            ]
+          }
         },
         "suppliers": {
           "view": "purchases.view",
           "create": "purchases.edit",
           "update": "purchases.edit",
-          "delete": "purchases.edit"
+          "delete": "purchases.edit",
+          "money": {
+            "field": "balance",
+            "movements": [
+              {
+                "perm": "purchases.edit",
+                "coll": "purchases",
+                "kind": "purchase",
+                "owner": "supplierId",
+                "amount": "due",
+                "sign": 1
+              },
+              {
+                "perm": "purchases.edit",
+                "coll": "supp_payments",
+                "kind": "supp_payment",
+                "owner": "supplierId",
+                "amount": "amount",
+                "sign": -1
+              },
+              {
+                "perm": "@admin",
+                "coll": "balance_moves",
+                "kind": "adjust",
+                "owner": "supplierId",
+                "amount": "amount",
+                "signed": true
+              }
+            ]
+          }
         },
         "sales": {
           "view": "sales.view",
@@ -140,6 +190,12 @@
         "cust_payments": {
           "view": "customers.view",
           "create": "customers.pay",
+          "update": "none",
+          "delete": "none"
+        },
+        "balance_moves": {
+          "view": "customers.view",
+          "create": "@admin",
           "update": "none",
           "delete": "none"
         },
@@ -205,15 +261,20 @@
           "create": "billing.edit",
           "update": "none",
           "delete": "none",
-          "limited": [
-            {
-              "perm": "payments.take",
-              "keys": [
-                "paid",
-                "updatedAt"
-              ]
-            }
-          ]
+          "money": {
+            "field": "paid",
+            "createLocked": true,
+            "movements": [
+              {
+                "perm": "payments.take",
+                "coll": "payments",
+                "kind": "payment",
+                "owner": "invoiceId",
+                "amount": "amount",
+                "sign": 1
+              }
+            ]
+          }
         },
         "payments": {
           "view": "billing.view",

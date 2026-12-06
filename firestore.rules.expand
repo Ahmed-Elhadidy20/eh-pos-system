@@ -1,0 +1,214 @@
+rules_version = '2';
+// ---------------------------------------------------------------------------
+// Firestore security rules for the shared demo Firebase project.
+// Generated from rules.config.json by gen-rules.mjs - edit the config, not this file.
+//
+// Model: every collection is namespaced by its system prefix ("possys_" or
+// "clinicsys_"). A signed-in user needs an active profile document in
+// <prefix>_users/{uid}; each action checks a permission string against the
+// user's role document in <prefix>_roles/{role}. The owner email always has
+// full access so the first admin can be bootstrapped.
+// ---------------------------------------------------------------------------
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function isOwner() { return signedIn() && request.auth.token.email.lower() == 'elhaddidiahmed@gmail.com'; }
+    // True when an update only touches the listed top-level fields.
+    function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // ======================= possys =======================
+    function okP() {
+      return signedIn() && (isOwner() || (exists(/databases/$(database)/documents/possys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.active == true));
+    }
+    function roleP() { return get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.role; }
+    function canP(perm) {
+      return okP() && (isOwner() || roleP() == 'admin' ||
+        (exists(/databases/$(database)/documents/possys_roles/$(roleP())) && perm in get(/databases/$(database)/documents/possys_roles/$(roleP())).data.perms));
+    }
+    function isAdminP() { return okP() && (isOwner() || roleP() == 'admin'); }
+
+    match /possys_users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || canP('users.view');
+      // The owner signs in for the first time and creates their own admin profile.
+      allow create: if isAdminP() ||
+        (request.auth.uid == uid && isOwner() && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if isAdminP() || (request.auth.uid == uid && changed(['name', 'phone']));
+      allow delete: if isAdminP();
+    }
+    match /possys_roles/{roleId} {
+      allow read: if okP();
+      allow create: if canP('users.edit') || (isAdminP() && request.resource.data.system == true);
+      allow update, delete: if canP('users.edit');
+    }
+    match /possys_meta/{docId} {
+      allow read: if okP();
+      allow write: if docId == 'counters' ? okP() : canP('settings.edit');
+    }
+    match /possys_categories/{id} {
+      allow read: if canP('products.view');
+      allow create: if canP('products.edit');
+      allow update: if canP('products.edit');
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_products/{id} {
+      allow read: if canP('products.view');
+      allow create: if canP('products.edit');
+      allow update: if canP('products.edit') || (canP('sales.create') && changed(['stock','updatedAt'])) || (canP('returns.create') && changed(['stock','updatedAt'])) || (canP('purchases.edit') && changed(['stock','cost','updatedAt'])) || (canP('stock.adjust') && changed(['stock','updatedAt']));
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_customers/{id} {
+      allow read: if canP('customers.view');
+      allow create: if canP('customers.edit');
+      allow update: if canP('customers.edit') || (canP('customers.pay') && changed(['balance','updatedAt','lastMovementId','lastMovementKind'])) || (canP('sales.create') && changed(['balance','updatedAt','lastMovementId','lastMovementKind']));
+      allow delete: if canP('customers.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_suppliers/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit');
+      allow update: if canP('purchases.edit');
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_sales/{id} {
+      allow read: if canP('sales.view');
+      allow create: if canP('sales.create');
+      allow update: if (canP('returns.create') && changed(['returned','returnedTotal','updatedAt']));
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_returns/{id} {
+      allow read: if canP('sales.view');
+      allow create: if canP('returns.create');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_purchases/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit');
+      allow update: if canP('purchases.edit');
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_stock_moves/{id} {
+      allow read: if canP('stock.view');
+      allow create: if canP('sales.create') || canP('returns.create') || canP('stock.adjust') || canP('purchases.edit');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_shifts/{id} {
+      allow read: if canP('shifts.manage');
+      allow create: if canP('shifts.manage');
+      allow update: if canP('shifts.manage');
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_cash_moves/{id} {
+      allow read: if canP('shifts.manage');
+      allow create: if canP('cash.move');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_cust_payments/{id} {
+      allow read: if canP('customers.view');
+      allow create: if canP('customers.pay');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_supp_payments/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+
+    // ======================= clinicsys =======================
+    function okC() {
+      return signedIn() && (isOwner() || (exists(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.active == true));
+    }
+    function roleC() { return get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.role; }
+    function canC(perm) {
+      return okC() && (isOwner() || roleC() == 'admin' ||
+        (exists(/databases/$(database)/documents/clinicsys_roles/$(roleC())) && perm in get(/databases/$(database)/documents/clinicsys_roles/$(roleC())).data.perms));
+    }
+    function isAdminC() { return okC() && (isOwner() || roleC() == 'admin'); }
+
+    match /clinicsys_users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || canC('users.view');
+      // The owner signs in for the first time and creates their own admin profile.
+      allow create: if isAdminC() ||
+        (request.auth.uid == uid && isOwner() && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if isAdminC() || (request.auth.uid == uid && changed(['name', 'phone']));
+      allow delete: if isAdminC();
+    }
+    match /clinicsys_roles/{roleId} {
+      allow read: if okC();
+      allow create: if canC('users.edit') || (isAdminC() && request.resource.data.system == true);
+      allow update, delete: if canC('users.edit');
+    }
+    match /clinicsys_meta/{docId} {
+      allow read: if okC();
+      allow write: if docId == 'counters' ? okC() : canC('settings.edit');
+    }
+    match /clinicsys_doctors/{id} {
+      allow read: if canC('doctors.view');
+      allow create: if canC('doctors.edit');
+      allow update: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_services/{id} {
+      allow read: if canC('doctors.view');
+      allow create: if canC('doctors.edit');
+      allow update: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_patients/{id} {
+      allow read: if canC('patients.view');
+      allow create: if canC('patients.edit');
+      allow update: if canC('patients.edit');
+      allow delete: if canC('patients.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_appointments/{id} {
+      allow read: if canC('appointments.view');
+      allow create: if canC('appointments.edit');
+      allow update: if canC('appointments.edit') || (canC('medical.edit') && changed(['status','visitId','updatedAt']));
+      allow delete: if canC('appointments.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_visits/{id} {
+      allow read: if canC('medical.view');
+      allow create: if canC('medical.edit');
+      allow update: if canC('medical.edit');
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_prescriptions/{id} {
+      allow read: if canC('medical.view');
+      allow create: if canC('medical.edit');
+      allow update: if canC('medical.edit');
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_invoices/{id} {
+      allow read: if canC('billing.view');
+      allow create: if canC('billing.edit');
+      allow update: if (canC('payments.take') && changed(['paid','updatedAt','lastMovementId','lastMovementKind']));
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_payments/{id} {
+      allow read: if canC('billing.view');
+      allow create: if canC('payments.take');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
+    }
+
+    // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
+    // Explicit names only - no wildcard, so a collection added later can never inherit
+    // access by accident. These nine hold demo data only: every name and phone in them is a
+    // placeholder (مريض تجريبي / عميل تجريبي / 01000000001), never a real person.
+    // Reads are public so the demos keep working without a login; writes still need a user.
+    // Never add a collection holding real customer or patient data to this list.
+    match /dashboard_products/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_customers/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_orders/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_items/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_sales/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_doctors/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_patients/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_appts/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_invoices/{doc} { allow read: if true; allow write: if request.auth != null; }
+  }
+}

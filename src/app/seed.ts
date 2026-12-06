@@ -1,4 +1,4 @@
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from './core/firebase';
 import { dayKey, round2 } from './core/fmt';
 import { Coll } from './core/store';
@@ -93,12 +93,26 @@ export async function seedDemo(d: Data, byName: string) {
   for (const [id, name, sku, barcode, categoryId, unit, cost, price, stock, minStock] of PRODS) {
     await put(d.products, id, { name, sku, barcode, categoryId, unit, cost, price, stock, minStock, active: true });
   }
-  for (const [id, name, phone, address, creditLimit, balance] of CUSTS) {
-    await put(d.customers, id, { name, phone, address, creditLimit, balance, notes: '' });
+  // Balances are never written as a plain field: each one is recorded as an admin adjustment
+  // (possys_balance_moves) in the same batch, which is the only way the rules accept a change.
+  for (const [id, name, phone, address, creditLimit] of CUSTS) {
+    await put(d.customers, id, { name, phone, address, creditLimit, balance: 0, notes: '' });
   }
-  for (const [id, name, phone, address, balance] of SUPPS) {
-    await put(d.suppliers, id, { name, phone, address, balance, notes: '' });
+  for (const [id, name, phone, address] of SUPPS) {
+    await put(d.suppliers, id, { name, phone, address, balance: 0, notes: '' });
   }
+  const bal = writeBatch(db);
+  for (const [id, , , , , balance] of CUSTS) {
+    if (!balance) continue;
+    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { customerId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed' });
+    bal.update(d.customers.ref(id), { balance, lastMovementId: 'bm-' + id, lastMovementKind: 'adjust', updatedAt: at(30, 9) });
+  }
+  for (const [id, , , , balance] of SUPPS) {
+    if (!balance) continue;
+    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { supplierId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed' });
+    bal.update(d.suppliers.ref(id), { balance, lastMovementId: 'bm-' + id, lastMovementKind: 'adjust', updatedAt: at(30, 9) });
+  }
+  await bal.commit();
 
   // Two closed shifts, so the cash-drawer and shift reports have history.
   const shifts = [

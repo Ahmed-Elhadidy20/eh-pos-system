@@ -116,7 +116,7 @@ export class Data {
       b.update(this.ref('products', pid), { stock: increment(-e.qty), updatedAt: st.at });
       b.set(this.ref('stock_moves', this.moves.newId()), { productId: pid, productName: e.name, type: 'sale', qty: -e.qty, ref: '#' + no, note: '', ...st, by: m.name, createdAt: st.at, createdBy: m.id });
     }
-    if (d.customer && d.credit > 0) b.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at });
+    if (d.customer && d.credit > 0) b.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at, lastMovementId: id, lastMovementKind: 'sale' });
     await b.commit();
     return { id, no, total };
   }
@@ -130,7 +130,8 @@ export class Data {
     const no = await this.meta.next('return');
     const m = this.me(), st = this.stamp();
     const b = writeBatch(db);
-    b.set(this.ref('returns', this.returns.newId()), {
+    const rid = this.returns.newId();
+    b.set(this.ref('returns', rid), {
       no, ...st, saleId: sale.id, saleNo: sale.no, shiftId: shift?.id ?? '', cashierName: m.name,
       customerId: sale.customerId, items, total, method, createdAt: st.at, createdBy: m.id,
     });
@@ -141,7 +142,7 @@ export class Data {
       b.set(this.ref('stock_moves', this.moves.newId()), { productId: i.productId, productName: i.name, type: 'return', qty: i.qty, ref: 'مرتجع #' + no, note: '', ...st, by: m.name, createdAt: st.at, createdBy: m.id });
     }
     b.update(this.ref('sales', sale.id), upd);
-    if (method === 'credit' && sale.customerId) b.update(this.ref('customers', sale.customerId), { balance: increment(-total), updatedAt: st.at });
+    if (method === 'credit' && sale.customerId) b.update(this.ref('customers', sale.customerId), { balance: increment(-total), updatedAt: st.at, lastMovementId: rid, lastMovementKind: 'return' });
     await b.commit();
     return { no, total };
   }
@@ -151,15 +152,17 @@ export class Data {
     const no = await this.meta.next('purchase');
     const m = this.me(), st = this.stamp();
     const b = writeBatch(db);
-    b.set(this.ref('purchases', this.purchases.newId()), {
-      no, date: d.date, supplierId: d.supplier.id, supplierName: d.supplier.name, items: d.items, total, paid: d.paid, note: d.note,
+    const pid = this.purchases.newId();
+    const due = round2(total - d.paid);
+    b.set(this.ref('purchases', pid), {
+      no, date: d.date, supplierId: d.supplier.id, supplierName: d.supplier.name, items: d.items, total, paid: d.paid, due, note: d.note,
       createdAt: st.at, createdBy: m.id,
     });
     for (const i of d.items) {
       b.update(this.ref('products', i.productId), { stock: increment(i.qty), cost: i.cost, updatedAt: st.at });
       b.set(this.ref('stock_moves', this.moves.newId()), { productId: i.productId, productName: i.name, type: 'purchase', qty: i.qty, ref: 'شراء #' + no, note: d.supplier.name, date: d.date, at: st.at, by: m.name, createdAt: st.at, createdBy: m.id });
     }
-    if (total - d.paid !== 0) b.update(this.ref('suppliers', d.supplier.id), { balance: increment(round2(total - d.paid)), updatedAt: st.at });
+    if (due !== 0) b.update(this.ref('suppliers', d.supplier.id), { balance: increment(due), updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'purchase' });
     await b.commit();
     return { no, total };
   }
@@ -178,15 +181,17 @@ export class Data {
     if (method === 'cash' && !shift) throw new Error('افتح وردية لاستلام النقدية');
     const st = this.stamp(), m = this.me();
     const b = writeBatch(db);
-    b.set(this.ref('cust_payments', this.custPays.newId()), { customerId: c.id, customerName: c.name, amount, method, shiftId: shift?.id ?? '', ...st, note, createdAt: st.at, createdBy: m.id });
-    b.update(this.ref('customers', c.id), { balance: increment(-amount), updatedAt: st.at });
+    const pid = this.custPays.newId();
+    b.set(this.ref('cust_payments', pid), { customerId: c.id, customerName: c.name, amount, method, shiftId: shift?.id ?? '', ...st, note, createdAt: st.at, createdBy: m.id });
+    b.update(this.ref('customers', c.id), { balance: increment(-amount), updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'payment' });
     await b.commit();
   }
   async payToSupplier(s: Supplier, amount: number, note: string) {
     const st = this.stamp(), m = this.me();
     const b = writeBatch(db);
-    b.set(this.ref('supp_payments', this.suppPays.newId()), { supplierId: s.id, supplierName: s.name, amount, ...st, note, createdAt: st.at, createdBy: m.id });
-    b.update(this.ref('suppliers', s.id), { balance: increment(-amount), updatedAt: st.at });
+    const sid = this.suppPays.newId();
+    b.set(this.ref('supp_payments', sid), { supplierId: s.id, supplierName: s.name, amount, ...st, note, createdAt: st.at, createdBy: m.id });
+    b.update(this.ref('suppliers', s.id), { balance: increment(-amount), updatedAt: st.at, lastMovementId: sid, lastMovementKind: 'supp_payment' });
     await b.commit();
   }
 }
