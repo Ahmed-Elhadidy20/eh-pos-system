@@ -6,7 +6,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 
 const cfg = JSON.parse(readFileSync(new URL('./rules.config.json', import.meta.url)));
 const q = (s) => "'" + s + "'";
-const perms = (F, v) => (Array.isArray(v) ? v.map((x) => `can${F}(${q(x)})`).join(' || ') : `can${F}(${q(v)})`);
+const one = (F, x) => (x === '@admin' ? `isAdmin${F}()` : `can${F}(${q(x)})`);
+const perms = (F, v) => (Array.isArray(v) ? v.map((x) => one(F, x)).join(' || ') : one(F, v));
 
 let out = `rules_version = '2';
 // ---------------------------------------------------------------------------
@@ -44,6 +45,8 @@ for (const s of cfg.systems) {
         (exists(${rolePath}) && perm in get(${rolePath}).data.perms));
     }
     function isAdmin${F}() { return ok${F}() && (isOwner() || role${F}() == 'admin'); }
+    // True when the field was not touched by this write.
+    function same${F}(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
 
     match /${p}_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || can${F}('users.view');
@@ -63,8 +66,70 @@ for (const s of cfg.systems) {
       allow write: if docId == 'counters' ? ok${F}() : can${F}('settings.edit');
     }
 `;
+  // ---- money lock -------------------------------------------------------------
+  // A locked field (customers.balance, suppliers.balance, invoices.paid) may only move by exactly
+  // the amount of a movement document created in the same batch. `!exists` before the batch plus
+  // `getAfter` after it proves the document is new, so an old payment cannot be replayed.
+  const locks = [];
+  for (const [c, r] of Object.entries(s.collections)) {
+    if (!r.money) continue;
+    const field = r.money.field;
+    r.money.movements.forEach((mv, i) => {
+      const fn = `lock_${p}_${c}_${i}`;
+      const mvPath = `/databases/$(database)/documents/${p}_${mv.coll}/$(request.resource.data.lastMovementId)`;
+      const get = `getAfter(${mvPath}).data`;
+      const op = mv.signed ? '+' : mv.sign > 0 ? '+' : '-';
+      const guard = mv.signed ? `${get}.${mv.amount} != 0` : `${get}.${mv.amount} > 0`;
+      out += `
+    // ${p}_${c}.${field} += ${mv.sign > 0 ? '+' : '-'} ${p}_${mv.coll}.${mv.amount}, and only from a document created in this same batch.
+    function ${fn}(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == '${mv.kind}'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(${mvPath})
+        && getAfter(${mvPath}) != null
+        && ${get}.${mv.owner} == id
+        && ${get}.${mv.amount} is number
+        && ${guard}
+        && request.resource.data.${field} == resource.data.${field} ${op} ${get}.${mv.amount};
+    }`;
+      locks.push({ c, fn, mv });
+      out += '\n';
+    });
+    if (r.money.createLocked) {
+      const mv = r.money.movements[0];
+      const mvPath = `/databases/$(database)/documents/${p}_${mv.coll}/$(request.resource.data.lastMovementId)`;
+      const get = `getAfter(${mvPath}).data`;
+      out += `
+    // On create the field must be zero, or equal to a movement created in the same batch.
+    function lockCreate_${p}_${c}(id) {
+      return request.resource.data.${field} == 0
+        || (request.resource.data.keys().hasAny(['lastMovementId'])
+            && request.resource.data.lastMovementId is string
+            && request.resource.data.lastMovementId.size() > 0
+            && !exists(${mvPath})
+            && getAfter(${mvPath}) != null
+            && ${get}.${mv.owner} == id
+            && ${get}.${mv.amount} > 0
+            && request.resource.data.${field} == ${get}.${mv.amount});
+    }`;
+      out += '\n';
+    }
+  }
+
   for (const [c, r] of Object.entries(s.collections)) {
     const lines = [`      allow read: if can${F}(${q(r.view)});`];
+    if (r.money) {
+      const create = r.create && r.create !== 'none'
+        ? `      allow create: if can${F}(${q(r.create)})${r.money.createLocked ? ` && lockCreate_${p}_${c}(id)` : ` && request.resource.data.${r.money.field} == 0`};`
+        : '      allow create: if false;';
+      lines.push(create);
+      const upd = [];
+      if (r.update && r.update !== 'none') upd.push(`(can${F}(${q(r.update)}) && same${F}(${q(r.money.field)}))`);
+      for (const l of locks.filter((x) => x.c === c)) upd.push(`(${one(F, l.mv.perm)} && request.resource.data.get('lastMovementKind', '') == ${q(l.mv.kind)} && ${l.fn}(id))`);
+      lines.push(upd.length ? `      allow update: if ${upd.join('\n        || ')};` : '      allow update: if false;');
+    } else {
     lines.push(r.create && r.create !== 'none'
       ? `      allow create: if ${perms(F, r.create)};`
       : '      allow create: if false;');
@@ -72,6 +137,7 @@ for (const s of cfg.systems) {
     if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);
     for (const l of r.limited ?? []) upd.push(`(can${F}(${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
     lines.push(upd.length ? `      allow update: if ${upd.join(' || ')};` : '      allow update: if false;');
+    }
     // حذف السجلات التجريبية متاح لمن يملك إعدادات النظام، حتى يستطيع العميل تنظيف العرض التجريبي،
     // بينما تبقى السجلات الحقيقية (خصوصاً الفواتير والمدفوعات) غير قابلة للحذف.
     const demoDel = `(resource.data.demo == true && can${F}('settings.edit'))`;
