@@ -28,12 +28,14 @@ export const demoCount = (d: Data) => d.products.items().filter((p: any) => p.de
 
 export async function clearDemo(d: Data) {
   let n = 0;
+  let failed = 0;
   for (const c of demoColls(d)) {
     for (const it of c.items() as any[]) {
-      if (it.demo) { await c.remove(it.id); n++; }
+      if (!it.demo) continue;
+      try { await c.remove(it.id); n++; } catch { failed++; }
     }
   }
-  return n;
+  return { deleted: n, failed };
 }
 
 const CATS = [

@@ -170,7 +170,7 @@
           "view": "patients.view",
           "create": "patients.edit",
           "update": "patients.edit",
-          "delete": "none"
+          "delete": "patients.edit"
         },
         "appointments": {
           "view": "appointments.view",
@@ -192,13 +192,13 @@
           "view": "medical.view",
           "create": "medical.edit",
           "update": "medical.edit",
-          "delete": "none"
+          "delete": "medical.edit"
         },
         "prescriptions": {
           "view": "medical.view",
           "create": "medical.edit",
           "update": "medical.edit",
-          "delete": "none"
+          "delete": "medical.edit"
         },
         "invoices": {
           "view": "billing.view",

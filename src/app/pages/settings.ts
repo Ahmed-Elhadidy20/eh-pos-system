@@ -98,8 +98,9 @@ export class Settings {
     if (!(await this.ui.confirm('حذف كل السجلات التجريبية؟ لن تُحذف أي بيانات أدخلتها بنفسك.', 'حذف', true))) return;
     this.busy.set(true);
     try {
-      const n = await clearDemo(this.data);
-      this.ui.toast('تم حذف ' + n + ' سجل تجريبي');
+      const r = await clearDemo(this.data);
+      if (r.failed) this.ui.error(`تم حذف ${r.deleted} سجل، وتعذر حذف ${r.failed} سجل بسبب صلاحيات القواعد`);
+      else this.ui.toast('تم حذف ' + r.deleted + ' سجل تجريبي');
     } catch (e) { this.ui.error(e); }
     this.busy.set(false);
   }

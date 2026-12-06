@@ -72,9 +72,12 @@ for (const s of cfg.systems) {
     if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);
     for (const l of r.limited ?? []) upd.push(`(can${F}(${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
     lines.push(upd.length ? `      allow update: if ${upd.join(' || ')};` : '      allow update: if false;');
+    // حذف السجلات التجريبية متاح لمن يملك إعدادات النظام، حتى يستطيع العميل تنظيف العرض التجريبي،
+    // بينما تبقى السجلات الحقيقية (خصوصاً الفواتير والمدفوعات) غير قابلة للحذف.
+    const demoDel = `(resource.data.demo == true && can${F}('settings.edit'))`;
     lines.push(r.delete && r.delete !== 'none'
-      ? `      allow delete: if can${F}(${q(r.delete)});`
-      : '      allow delete: if false;');
+      ? `      allow delete: if can${F}(${q(r.delete)}) || ${demoDel};`
+      : `      allow delete: if ${demoDel};`);
     out += `    match /${p}_${c}/{id} {\n${lines.join('\n')}\n    }\n`;
   }
 }

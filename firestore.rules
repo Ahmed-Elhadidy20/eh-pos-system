@@ -49,73 +49,73 @@ service cloud.firestore {
       allow read: if canP('products.view');
       allow create: if canP('products.edit');
       allow update: if canP('products.edit');
-      allow delete: if canP('products.edit');
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_products/{id} {
       allow read: if canP('products.view');
       allow create: if canP('products.edit');
       allow update: if canP('products.edit') || (canP('sales.create') && changed(['stock','updatedAt'])) || (canP('returns.create') && changed(['stock','updatedAt'])) || (canP('purchases.edit') && changed(['stock','cost','updatedAt'])) || (canP('stock.adjust') && changed(['stock','updatedAt']));
-      allow delete: if canP('products.edit');
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_customers/{id} {
       allow read: if canP('customers.view');
       allow create: if canP('customers.edit');
       allow update: if canP('customers.edit') || (canP('customers.pay') && changed(['balance','updatedAt'])) || (canP('sales.create') && changed(['balance','updatedAt']));
-      allow delete: if canP('customers.edit');
+      allow delete: if canP('customers.edit') || (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_suppliers/{id} {
       allow read: if canP('purchases.view');
       allow create: if canP('purchases.edit');
       allow update: if canP('purchases.edit');
-      allow delete: if canP('purchases.edit');
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_sales/{id} {
       allow read: if canP('sales.view');
       allow create: if canP('sales.create');
       allow update: if (canP('returns.create') && changed(['returned','returnedTotal','updatedAt']));
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_returns/{id} {
       allow read: if canP('sales.view');
       allow create: if canP('returns.create');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_purchases/{id} {
       allow read: if canP('purchases.view');
       allow create: if canP('purchases.edit');
       allow update: if canP('purchases.edit');
-      allow delete: if canP('purchases.edit');
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_stock_moves/{id} {
       allow read: if canP('stock.view');
       allow create: if canP('sales.create') || canP('returns.create') || canP('stock.adjust') || canP('purchases.edit');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_shifts/{id} {
       allow read: if canP('shifts.manage');
       allow create: if canP('shifts.manage');
       allow update: if canP('shifts.manage');
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_cash_moves/{id} {
       allow read: if canP('shifts.manage');
       allow create: if canP('cash.move');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_cust_payments/{id} {
       allow read: if canP('customers.view');
       allow create: if canP('customers.pay');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_supp_payments/{id} {
       allow read: if canP('purchases.view');
       allow create: if canP('purchases.edit');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
 
     // ======================= clinicsys =======================
@@ -150,49 +150,49 @@ service cloud.firestore {
       allow read: if canC('doctors.view');
       allow create: if canC('doctors.edit');
       allow update: if canC('doctors.edit');
-      allow delete: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_services/{id} {
       allow read: if canC('doctors.view');
       allow create: if canC('doctors.edit');
       allow update: if canC('doctors.edit');
-      allow delete: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_patients/{id} {
       allow read: if canC('patients.view');
       allow create: if canC('patients.edit');
       allow update: if canC('patients.edit');
-      allow delete: if false;
+      allow delete: if canC('patients.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_appointments/{id} {
       allow read: if canC('appointments.view');
       allow create: if canC('appointments.edit');
       allow update: if canC('appointments.edit') || (canC('medical.edit') && changed(['status','visitId','updatedAt']));
-      allow delete: if canC('appointments.edit');
+      allow delete: if canC('appointments.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_visits/{id} {
       allow read: if canC('medical.view');
       allow create: if canC('medical.edit');
       allow update: if canC('medical.edit');
-      allow delete: if false;
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_prescriptions/{id} {
       allow read: if canC('medical.view');
       allow create: if canC('medical.edit');
       allow update: if canC('medical.edit');
-      allow delete: if false;
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_invoices/{id} {
       allow read: if canC('billing.view');
       allow create: if canC('billing.edit');
       allow update: if (canC('payments.take') && changed(['paid','updatedAt']));
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
     }
     match /clinicsys_payments/{id} {
       allow read: if canC('billing.view');
       allow create: if canC('payments.take');
       allow update: if false;
-      allow delete: if false;
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
     }
 
     // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
