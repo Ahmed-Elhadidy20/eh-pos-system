@@ -18,14 +18,14 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
         <button class="btn sm" (click)="range(6)">7 أيام</button>
         <button class="btn sm" (click)="range(29)">30 يوماً</button>
         <span class="sp"></span>
-        <button class="btn" (click)="print()">🖨️ طباعة التقرير</button>
+        <button class="btn" (click)="print()"><i class="ic ic-printer"></i> طباعة التقرير</button>
       </div>
     </div>
     <div class="grid g-4">
-      <div class="card stat"><div class="icon">💰</div><div><div class="label">صافي المبيعات</div><div class="value">{{ money(net()) }}</div></div></div>
-      <div class="card stat"><div class="icon">📈</div><div><div class="label">مجمل الربح</div><div class="value up">{{ money(profit()) }}</div></div></div>
-      <div class="card stat"><div class="icon">🧾</div><div><div class="label">عدد الفواتير</div><div class="value">{{ num(sales().length) }}</div></div></div>
-      <div class="card stat"><div class="icon">↩️</div><div><div class="label">المرتجعات</div><div class="value down">{{ money(retTotal()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-money"></i></div><div><div class="label">صافي المبيعات</div><div class="value">{{ money(net()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-chart"></i></div><div><div class="label">مجمل الربح</div><div class="value up">{{ money(profit()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-receipt"></i></div><div><div class="label">عدد الفواتير</div><div class="value">{{ num(sales().length) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-arrow-left"></i></div><div><div class="label">المرتجعات</div><div class="value down">{{ money(retTotal()) }}</div></div></div>
     </div>
     <div class="tabs no-print">
       @for (t of tabs; track t.k) { <button [class.on]="tab() === t.k" (click)="tab.set(t.k)">{{ t.l }}</button> }
@@ -46,8 +46,8 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
       @case ('cash') { <div class="card"><h3>أداء الكاشير</h3><app-table [rows]="byCashier()" [cols]="aggCols" [searchable]="false" csv="cashiers" [title]="'الورديات حسب الكاشير'" /></div> }
       @case ('stock') {
         <div class="grid g-2">
-          <div class="card stat"><div class="icon">📦</div><div><div class="label">قيمة المخزون بالتكلفة</div><div class="value">{{ money(stockCost()) }}</div></div></div>
-          <div class="card stat"><div class="icon">🏷️</div><div><div class="label">قيمة المخزون بسعر البيع</div><div class="value">{{ money(stockSale()) }}</div></div></div>
+          <div class="card stat"><div class="icon"><i class="ic ic-box"></i></div><div><div class="label">قيمة المخزون بالتكلفة</div><div class="value">{{ money(stockCost()) }}</div></div></div>
+          <div class="card stat"><div class="icon"><i class="ic ic-tag"></i></div><div><div class="label">قيمة المخزون بسعر البيع</div><div class="value">{{ money(stockSale()) }}</div></div></div>
         </div>
         <div class="card"><h3>أصناف تحت حد التنبيه</h3><app-table [rows]="d.lowStock()" [cols]="lowCols" [searchable]="false" csv="low-stock" [title]="'نواقص المخزون'" /></div>
       }

@@ -36,8 +36,8 @@ import { printReceipt, printReturn } from '../receipt';
           @if (s.returnedTotal) { <dt>إجمالي المرتجع</dt><dd class="down">{{ money(s.returnedTotal) }}</dd> }
         </dl>
         <div class="actions" style="display:flex;gap:10px;margin-top:14px">
-          <button class="btn primary" (click)="print(s)">🖨️ طباعة الإيصال</button>
-          @if (auth.can('returns.create')) { <button class="btn" (click)="startReturn(s)">↩️ مرتجع</button> }
+          <button class="btn primary" (click)="print(s)"><i class="ic ic-printer"></i> طباعة الإيصال</button>
+          @if (auth.can('returns.create')) { <button class="btn" (click)="startReturn(s)"><i class="ic ic-arrow-left"></i> مرتجع</button> }
         </div>
       </app-modal>
     }
@@ -87,7 +87,7 @@ export class Sales {
     { label: 'الدفع', val: (s) => [s.cash > 0 ? 'نقدي' : '', s.card > 0 ? 'بطاقة' : '', s.credit > 0 ? 'آجل' : ''].filter(Boolean).join(' + ') },
     { label: 'مرتجع', badge: (s) => (s.returnedTotal ? { t: money(s.returnedTotal), k: 'warn' } : null) },
   ];
-  protected acts = computed<RowAction<Sale>[]>(() => [{ label: 'طباعة', icon: '🖨️', run: (s) => this.print(s) }]);
+  protected acts = computed<RowAction<Sale>[]>(() => [{ label: 'طباعة', icon: '🖨', run: (s) => this.print(s) }]);
   print(s: Sale) { printReceipt(s, this.d.meta.settings()); }
 
   startReturn(s: Sale) {

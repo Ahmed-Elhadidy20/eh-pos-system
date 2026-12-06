@@ -10,12 +10,12 @@ import { clearDemo, demoCount, seedDemo } from '../seed';
   imports: [AppForm],
   template: `
     <div class="card" style="max-width:720px">
-      <h3>⚙️ إعدادات المتجر</h3>
+      <h3><i class="ic ic-settings"></i> إعدادات المتجر</h3>
       <app-form [fields]="fields" [value]="meta.settings()" [cancelable]="false" [busy]="busy()" (save)="save($event)" />
     </div>
 
     <div class="card" style="max-width:720px;margin-top:16px">
-      <h3>🧪 بيانات تجريبية</h3>
+      <h3><i class="ic ic-flask"></i> بيانات تجريبية</h3>
       <p class="muted">
         بيانات وهمية (أصناف، عملاء، موردون، فواتير وورديات) لعرض النظام على العميل.
         كل سجل يحمل علامة «تجريبي»، والحذف يمسح هذه السجلات فقط ولا يقترب من أي بيانات حقيقية.

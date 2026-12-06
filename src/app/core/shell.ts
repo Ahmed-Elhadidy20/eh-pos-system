@@ -4,6 +4,7 @@ import { filter } from 'rxjs';
 import { Auth, authMessage } from './auth';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
+import { icoClass } from './icons';
 
 /** Route guard: requires the permission in route data (`data: { perm: 'patients.view' }`). */
 export const permGuard: CanActivateFn = async (route) => {
@@ -27,7 +28,7 @@ export const homeGuard: CanActivateFn = async () => {
   template: `
     <div class="login-wrap">
       <div class="login-card">
-        <div class="login-logo">{{ icon }}</div>
+        <div class="login-logo"><i [class]="icoClass(icon)"></i></div>
         <h1>{{ title }}</h1>
         @if (auth.state() === 'noprofile') { <p class="notice warn">هذا الحساب لا يملك صلاحية دخول للنظام. اطلب من المدير إضافتك كمستخدم.</p> }
         @if (auth.state() === 'inactive') { <p class="notice warn">تم إيقاف هذا الحساب. تواصل مع المدير.</p> }
@@ -48,7 +49,7 @@ export const homeGuard: CanActivateFn = async () => {
 })
 export class LoginPage {
   protected auth = inject(Auth);
-  protected title = APP_TITLE; protected icon = APP_ICON;
+  protected title = APP_TITLE; protected icon = APP_ICON; protected icoClass = icoClass;
   protected mode = signal<'login' | 'reset'>('login');
   protected busy = signal(false);
   protected msg = signal(''); protected isErr = signal(false);
@@ -76,9 +77,9 @@ export class LoginPage {
   template: `
     <div class="shell">
       <aside class="sidebar no-print" [class.open]="open()">
-        <div class="brand"><span class="logo">{{ icon }}</span> {{ title }}</div>
+        <div class="brand"><span class="logo"><i [class]="icoClass(icon)"></i></span> {{ title }}</div>
         @for (l of links(); track l.path) {
-          <a class="nav-link" [routerLink]="l.path" routerLinkActive="active"><span class="ico">{{ l.ico }}</span> {{ l.label }}</a>
+          <a class="nav-link" [routerLink]="l.path" routerLinkActive="active"><i [class]="icoClass(l.ico)" class="nav-ic"></i> {{ l.label }}</a>
         }
         <div class="spacer"></div>
         <div class="demo-note"><div class="bold">{{ auth.profile()?.name }}</div>{{ roleLabel() }}</div>
@@ -87,10 +88,10 @@ export class LoginPage {
       <div class="main">
         @if (!online()) { <div class="offline no-print">لا يوجد اتصال بالإنترنت. التغييرات ستُحفظ عند عودة الاتصال.</div> }
         <header class="topbar no-print">
-          <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة">☰</button>
+          <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة"><i class="ic ic-menu"></i></button>
           <h1>{{ pageTitle() }}</h1>
-          <button class="btn sm tb-act" (click)="pw.set(true)" title="كلمة المرور"><span>🔑</span><span class="lbl">كلمة المرور</span></button>
-          <button class="btn sm tb-act" (click)="auth.logout()" title="خروج"><span class="lbl">خروج</span></button>
+          <button class="btn sm tb-act" (click)="pw.set(true)" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور"><i class="ic ic-key"></i><span class="lbl">كلمة المرور</span></button>
+          <button class="btn sm tb-act out" (click)="auth.logout()" title="تسجيل الخروج" aria-label="تسجيل الخروج"><i class="ic ic-logout"></i><span class="lbl">خروج</span></button>
         </header>
         <main class="page"><router-outlet /></main>
       </div>
@@ -105,7 +106,7 @@ export class LoginPage {
 export class Shell {
   protected auth = inject(Auth);
   private ui = inject(Ui);
-  protected title = APP_TITLE; protected icon = APP_ICON;
+  protected title = APP_TITLE; protected icon = APP_ICON; protected icoClass = icoClass;
   protected open = signal(false);
   protected pw = signal(false);
   protected online = signal(navigator.onLine);

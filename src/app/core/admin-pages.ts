@@ -16,7 +16,7 @@ interface UserRow extends Profile { id: string; createdAt?: string }
   template: `
     <div class="card">
       <div class="page-head"><h2>المستخدمون</h2>
-        @if (auth.can('users.edit')) { <button class="btn primary" (click)="openNew()">➕ مستخدم جديد</button> }
+        @if (auth.can('users.edit')) { <button class="btn primary" (click)="openNew()"><i class="ic ic-plus"></i> مستخدم جديد</button> }
       </div>
       <div class="hint-box" style="margin:10px 0">كل مستخدم له بريد وكلمة مرور خاصة ودور يحدد صلاحياته. إيقاف المستخدم يمنعه من الدخول فوراً.</div>
       <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="users" empty="لا يوجد مستخدمون" />
@@ -47,7 +47,7 @@ export class UsersPage {
     { label: 'أضيف في', val: (r) => dateAr(r.createdAt) },
   ];
   protected acts = computed<RowAction<UserRow>[]>(() => this.auth.can('users.edit') ? [
-    { label: 'تعديل', icon: '✏️', run: (r) => this.form.set({ ...r }) },
+    { label: 'تعديل', icon: '✏', run: (r) => this.form.set({ ...r }) },
     { label: 'إيقاف', icon: '⛔', kind: 'danger', show: (r) => r.active && r.uid !== this.auth.profile()?.uid, run: (r) => this.toggle(r, false) },
     { label: 'تفعيل', icon: '✅', kind: 'success', show: (r) => !r.active, run: (r) => this.toggle(r, true) },
     { label: 'إعادة تعيين كلمة المرور', icon: '📧', show: (r) => !this.isUserOnly(r), run: (r) => this.resetPw(r) },
@@ -104,7 +104,7 @@ export class UsersPage {
   template: `
     <div class="card">
       <div class="page-head"><h2>الأدوار والصلاحيات</h2>
-        @if (auth.can('users.edit')) { <button class="btn primary" (click)="edit.set({ id: '', name: '', perms: [] })">➕ دور جديد</button> }
+        @if (auth.can('users.edit')) { <button class="btn primary" (click)="edit.set({ id: '', name: '', perms: [] })"><i class="ic ic-plus"></i> دور جديد</button> }
       </div>
       <p class="muted small" style="margin:8px 0 14px">المدير يملك كل الصلاحيات دائماً. الصلاحيات تُفرض في قاعدة البيانات نفسها، وليس في الشاشات فقط.</p>
       <div class="grid g-2">

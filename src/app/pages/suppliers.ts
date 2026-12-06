@@ -9,12 +9,12 @@ import { Data, type Supplier } from '../data';
   imports: [AppTable, AppForm, Modal],
   template: `
     <div class="grid g-2">
-      <div class="card stat"><div class="icon">🏭</div><div><div class="label">الموردون</div><div class="value">{{ num(d.suppliers.items().length) }}</div></div></div>
-      <div class="card stat"><div class="icon">🧾</div><div><div class="label">مستحقات الموردين علينا</div><div class="value">{{ money(due()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-building"></i></div><div><div class="label">الموردون</div><div class="value">{{ num(d.suppliers.items().length) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-receipt"></i></div><div><div class="label">مستحقات الموردين علينا</div><div class="value">{{ money(due()) }}</div></div></div>
     </div>
     <div class="card">
       <div class="page-head"><h2>الموردون</h2>
-        @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="form.set({ balance: 0 })">➕ مورد جديد</button> }
+        @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="form.set({ balance: 0 })"><i class="ic ic-plus"></i> مورد جديد</button> }
       </div>
       <app-table [rows]="d.suppliers.items()" [cols]="cols" [actions]="acts()" csv="suppliers" [title]="'الموردون'" [clickable]="true" (rowClick)="stmt.set($event)" />
     </div>
@@ -63,7 +63,7 @@ export class Suppliers {
   ];
   protected acts = computed<RowAction<Supplier>[]>(() => this.auth.can('purchases.edit') ? [
     { label: 'سداد', icon: '💸', kind: 'success', show: (s) => s.balance > 0, run: (s) => this.pay.set(s) },
-    { label: 'تعديل', icon: '✏️', run: (s) => this.form.set({ ...s }) },
+    { label: 'تعديل', icon: '✏', run: (s) => this.form.set({ ...s }) },
   ] : []);
   live(s: Supplier) { return this.d.suppliers.get(s.id) ?? s; }
   async save(v: Record<string, any>) {

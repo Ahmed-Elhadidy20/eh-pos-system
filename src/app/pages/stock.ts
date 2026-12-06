@@ -11,9 +11,9 @@ const TYPES: Record<string, string> = { sale: 'بيع', return: 'مرتجع', pu
   imports: [AppTable, AppForm, Modal],
   template: `
     <div class="grid g-3">
-      <div class="card stat"><div class="icon">📦</div><div><div class="label">أصناف نشطة</div><div class="value">{{ num(active().length) }}</div></div></div>
-      <div class="card stat"><div class="icon">⚠️</div><div><div class="label">تحت حد التنبيه</div><div class="value" [class.down]="d.lowStock().length">{{ num(d.lowStock().length) }}</div></div></div>
-      <div class="card stat"><div class="icon">💰</div><div><div class="label">قيمة المخزون (بالتكلفة)</div><div class="value">{{ money(value()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-box"></i></div><div><div class="label">أصناف نشطة</div><div class="value">{{ num(active().length) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-alert"></i></div><div><div class="label">تحت حد التنبيه</div><div class="value" [class.down]="d.lowStock().length">{{ num(d.lowStock().length) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-money"></i></div><div><div class="label">قيمة المخزون (بالتكلفة)</div><div class="value">{{ money(value()) }}</div></div></div>
     </div>
     @if (d.lowStock().length) {
       <div class="warn-box">تنبيه: {{ d.lowStock().length }} صنف وصل لحد إعادة الطلب أو أقل: {{ lowNames() }}</div>

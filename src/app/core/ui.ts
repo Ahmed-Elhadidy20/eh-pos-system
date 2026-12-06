@@ -1,18 +1,34 @@
 import { Component, Injectable, computed, inject, input, linkedSignal, output, signal, HostListener } from '@angular/core';
 import { AppInfo, exportCsvFile, exportPdf, exportXlsx, XDoc } from './export';
+import { icoClass } from './icons';
 
 /* ---------- toasts + confirm ---------- */
+/** رسائل خطأ عربية مفهومة بدل نص Firebase الإنجليزي. */
+export function errText(e: unknown): string {
+  const any = e as any;
+  const code = String(any?.code ?? '');
+  const msg = String(any?.message ?? any ?? '');
+  if (code.includes('permission-denied') || msg.includes('insufficient permissions')) return 'ليست لديك صلاحية لتنفيذ هذا الإجراء.';
+  if (code.includes('unavailable') || msg.includes('offline')) return 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.';
+  if (code.includes('failed-precondition') || msg.includes('index')) return 'الخادم يحتاج فهرساً لهذا الاستعلام. أبلغ المدير.';
+  if (code.includes('resource-exhausted') || msg.includes('quota')) return 'تم تجاوز الحد المسموح مؤقتاً. حاول بعد قليل.';
+  if (code.includes('auth/')) return msg;
+  return msg && !/^[A-Za-z0-9 .:_\-]+$/.test(msg) ? msg : 'تعذر إتمام العملية. حاول مرة أخرى.';
+}
+
 @Injectable({ providedIn: 'root' })
 export class Ui {
   readonly toasts = signal<{ id: number; msg: string; kind: 'ok' | 'err' }[]>([]);
   readonly dialog = signal<{ msg: string; ok: string; danger: boolean; res: (v: boolean) => void } | null>(null);
   private n = 0;
   toast(msg: string, kind: 'ok' | 'err' = 'ok') {
+    const text = (msg ?? '').toString().trim() || (kind === 'err' ? 'حدث خطأ غير متوقع. حاول مرة أخرى.' : 'تم');
+    msg = text;
     const id = ++this.n;
     this.toasts.update((t) => [...t, { id, msg, kind }]);
     setTimeout(() => this.toasts.update((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 6000 : 3000);
   }
-  error(e: unknown) { this.toast(e instanceof Error ? e.message : String(e), 'err'); }
+  error(e: unknown) { this.toast(errText(e), 'err'); }
   confirm(msg: string, ok = 'تأكيد', danger = false) {
     return new Promise<boolean>((res) => this.dialog.set({ msg, ok, danger, res }));
   }
@@ -48,7 +64,7 @@ export class UiHost {
   template: `
     <div class="modal-back" (mousedown)="back($event)">
       <div class="modal" [style.max-width]="width()" role="dialog" aria-modal="true">
-        <div class="modal-head"><h2>{{ title() }}</h2><button class="x" (click)="closed.emit()" aria-label="إغلاق">✕</button></div>
+        <div class="modal-head"><h2>{{ title() }}</h2><button class="x" (click)="closed.emit()" aria-label="إغلاق"><i class="ic ic-x"></i></button></div>
         <ng-content />
       </div>
     </div>
@@ -196,16 +212,16 @@ export interface RowAction<T = any> {
       <ng-content select="[bar]" />
       <span class="muted small">{{ filtered().length }} سجل</span>
       @if (csv()) {
-        <button class="btn sm" [disabled]="busy()" (click)="doExport('xlsx')">⬇️ Excel</button>
-        <button class="btn sm" [disabled]="busy()" (click)="doExport('pdf')">📄 PDF</button>
-        <button class="btn sm" [disabled]="busy()" (click)="doExport('csv')">📑 CSV</button>
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('xlsx')"><i class="ic ic-download"></i> Excel</button>
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('pdf')"><i class="ic ic-file"></i> PDF</button>
+        <button class="btn sm" [disabled]="busy()" (click)="doExport('csv')"><i class="ic ic-sheet"></i> CSV</button>
       }
     </div>
     <div class="table-wrap">
       <table class="rtable">
         <thead><tr>
           @for (c of cols(); track c.label; let i = $index) {
-            <th [class.sortable]="!c.nosort" (click)="sortBy(i)">{{ c.label }}@if (sortCol() === i) { <span>{{ asc() ? ' ▲' : ' ▼' }}</span> }</th>
+            <th [class.sortable]="!c.nosort" (click)="sortBy(i)">{{ c.label }}@if (sortCol() === i) { <i class="ic" [class]="asc() ? 'ic ic-chevron-up' : 'ic ic-chevron-down'"></i> }</th>
           }
           @if (actions().length) { <th class="no-print"></th> }
         </tr></thead>
@@ -221,7 +237,7 @@ export interface RowAction<T = any> {
               @if (actions().length) {
                 <td class="acts no-print" (click)="$event.stopPropagation()">
                   @for (a of actions(); track a.label) {
-                    @if (!a.show || a.show(r)) { <button class="btn sm" [class.danger]="a.kind === 'danger'" [class.primary]="a.kind === 'primary'" [class.success]="a.kind === 'success'" (click)="a.run(r)">{{ a.icon }} {{ a.label }}</button> }
+                    @if (!a.show || a.show(r)) { <button class="btn sm" [class.danger]="a.kind === 'danger'" [class.primary]="a.kind === 'primary'" [class.success]="a.kind === 'success'" (click)="a.run(r)"><i [class]="icoClass(a.icon)"></i> {{ a.label }}</button> }
                   }
                 </td>
               }
@@ -242,6 +258,7 @@ export interface RowAction<T = any> {
   `,
 })
 export class AppTable {
+  protected icoClass = icoClass;
   rows = input.required<any[]>();
   cols = input.required<Col[]>();
   actions = input<RowAction[]>([]);
@@ -299,7 +316,7 @@ export class AppTable {
     this.busy.set(true);
     try {
       const doc = this.docFor();
-      if (fmt === 'xlsx') exportXlsx(doc);
+      if (fmt === 'xlsx') await exportXlsx(doc);
       else if (fmt === 'csv') exportCsvFile(doc);
       else await exportPdf(doc);
       ui.toast('تم إنشاء ملف ' + (fmt === 'pdf' ? 'PDF' : fmt.toUpperCase()));

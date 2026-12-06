@@ -15,7 +15,7 @@ const HELD_KEY = 'possys.held';
   template: `
     @if (!d.myShift()) {
       <div class="card" style="max-width:480px;margin-inline:auto">
-        <h3>🔒 لا توجد وردية مفتوحة</h3>
+        <h3><i class="ic ic-lock"></i> لا توجد وردية مفتوحة</h3>
         <p class="muted small" style="margin-bottom:12px">يجب فتح وردية بمبلغ افتتاحي في الدرج قبل البيع.</p>
         <app-form [fields]="[{ key: 'cash', label: 'النقدية في الدرج الآن', type: 'number', required: true, min: 0, full: true }]" [value]="{ cash: 0 }" submitLabel="فتح الوردية" [cancelable]="false" (save)="open($event)" />
       </div>
@@ -23,7 +23,7 @@ const HELD_KEY = 'possys.held';
       <div class="split pos-split">
         <div class="card pos-left">
           <div class="toolbar">
-            <input #scan class="input grow ltr" style="direction:rtl" placeholder="🔍 امسح الباركود أو اكتب اسم المنتج ثم Enter  (مثال: 3*باركود لكمية 3)" [value]="q()"
+            <input #scan class="input grow ltr" style="direction:rtl" placeholder="امسح الباركود أو اكتب اسم المنتج ثم Enter  (مثال: 3*باركود لكمية 3)" [value]="q()"
               (input)="q.set($any($event.target).value)" (keydown.enter)="enter()" autofocus />
           </div>
           <div class="row cats">
@@ -41,7 +41,7 @@ const HELD_KEY = 'possys.held';
           </div>
         </div>
         <div class="card cart">
-          <h3>🧾 الفاتورة <span class="muted small">وردية #{{ num(d.myShift()!.no) }}</span></h3>
+          <h3><i class="ic ic-receipt"></i> الفاتورة <span class="muted small">وردية #{{ num(d.myShift()!.no) }}</span></h3>
           <div class="cart-lines">
             @for (l of lines(); track l.productId) {
               <div class="cl">
@@ -52,7 +52,7 @@ const HELD_KEY = 'possys.held';
                   <button (click)="chg(l, 1)">+</button>
                 </div>
                 <div class="cl-t bold">{{ money(l.price * l.qty) }}</div>
-                <button class="x" (click)="remove(l)" aria-label="حذف">✕</button>
+                <button class="x" (click)="remove(l)" aria-label="حذف"><i class="ic ic-x"></i></button>
               </div>
             } @empty { <div class="empty">السلة فارغة. امسح باركود أو اختر منتجاً.</div> }
           </div>
@@ -63,14 +63,14 @@ const HELD_KEY = 'possys.held';
             <div class="row total"><span class="sp">الإجمالي</span><b>{{ money(total()) }}</b></div>
           </div>
           <div class="row" style="gap:8px">
-            <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="pay()">💳 دفع</button>
-            <button class="btn" [disabled]="!lines().length" (click)="hold()">⏸ تعليق</button>
-            <button class="btn danger" [disabled]="!lines().length" (click)="clear()">🗑️</button>
+            <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="pay()"><i class="ic ic-card"></i> دفع</button>
+            <button class="btn" [disabled]="!lines().length" (click)="hold()"><i class="ic ic-clock"></i> تعليق</button>
+            <button class="btn danger" [disabled]="!lines().length" (click)="clear()"><i class="ic ic-trash"></i></button>
           </div>
           @if (held().length) {
             <div class="muted small" style="margin-top:10px">فواتير معلّقة:</div>
             <div class="row" style="flex-wrap:wrap;gap:6px">
-              @for (h of held(); track h.id) { <button class="btn sm" (click)="resume(h)">▶ {{ num(h.lines.length) }} صنف · {{ h.at }}</button> }
+              @for (h of held(); track h.id) { <button class="btn sm" (click)="resume(h)"><i class="ic ic-arrow-right"></i> {{ num(h.lines.length) }} صنف · {{ h.at }}</button> }
             </div>
           }
           <label class="check" style="padding-top:10px"><input type="checkbox" [checked]="autoPrint()" (change)="setAuto($any($event.target).checked)" /> طباعة الإيصال تلقائياً</label>
@@ -101,7 +101,7 @@ const HELD_KEY = 'possys.held';
           <div [class]="remaining() > 0 ? 'warn-box' : 'hint-box'">{{ remaining() > 0 ? 'المتبقي: ' + money(remaining()) : 'الباقي للعميل: ' + money(change()) }}</div>
         </div>
         @if (payError()) { <div class="warn-box" style="background:var(--danger-soft);color:var(--danger)">{{ payError() }}</div> }
-        <div class="actions"><button class="btn success" [disabled]="!!payError() || busy()" (click)="finish()">{{ busy() ? 'جارٍ الحفظ…' : '✅ تأكيد وإصدار الفاتورة' }}</button><button class="btn" (click)="paying.set(false)">رجوع</button></div>
+        <div class="actions"><button class="btn success" [disabled]="!!payError() || busy()" (click)="finish()">{{ busy() ? 'جارٍ الحفظ…' : 'تأكيد وإصدار الفاتورة' }}</button><button class="btn" (click)="paying.set(false)">رجوع</button></div>
       </app-modal>
     }
   `,

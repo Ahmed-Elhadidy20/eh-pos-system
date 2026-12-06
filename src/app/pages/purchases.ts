@@ -12,7 +12,7 @@ interface PLine { productId: string; name: string; qty: number; cost: number }
   template: `
     <div class="card">
       <div class="page-head"><h2>فواتير المشتريات</h2>
-        @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="start()">➕ فاتورة شراء</button> }
+        @if (auth.can('purchases.edit')) { <button class="btn primary" (click)="start()"><i class="ic ic-plus"></i> فاتورة شراء</button> }
       </div>
       <app-table [rows]="rows()" [cols]="cols" csv="purchases" [title]="'المشتريات'" [clickable]="true" (rowClick)="view.set($event)" placeholder="بحث بالمورد أو الرقم…" [searchKeys]="key" />
     </div>
@@ -43,14 +43,14 @@ interface PLine { productId: string; name: string; qty: number; cost: number }
             <option value="">اختر صنفاً لإضافته…</option>
             @for (p of d.products.items(); track p.id) { <option [value]="p.id">{{ p.name }} ({{ num(p.stock) }})</option> }
           </select>
-          <button class="btn" (click)="addLine(sel.value); sel.value = ''">➕ إضافة</button>
+          <button class="btn" (click)="addLine(sel.value); sel.value = ''"><i class="ic ic-plus"></i> إضافة</button>
         </div>
         <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الإجمالي</th><th></th></tr></thead><tbody>
           @for (l of lines(); track l.productId) {
             <tr><td>{{ l.name }}</td>
               <td><input class="input" style="width:90px" type="number" min="0" step="any" [value]="l.qty" (input)="upd(l, 'qty', $any($event.target).value)" /></td>
               <td><input class="input" style="width:110px" type="number" min="0" step="any" [value]="l.cost" (input)="upd(l, 'cost', $any($event.target).value)" /></td>
-              <td>{{ money(l.qty * l.cost) }}</td><td><button class="btn sm danger" (click)="del(l)">✕</button></td></tr>
+              <td>{{ money(l.qty * l.cost) }}</td><td><button class="btn sm danger" (click)="del(l)"><i class="ic ic-x"></i></button></td></tr>
           } @empty { <tr><td colspan="5" class="empty">أضف أصنافاً للفاتورة</td></tr> }
         </tbody></table></div>
         <div class="form-grid" style="margin-top:12px">

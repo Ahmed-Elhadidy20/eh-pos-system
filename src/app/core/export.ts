@@ -1,7 +1,7 @@
-import * as XLSX from 'xlsx';
-import { jsPDF } from 'jspdf';
-import { toCanvas } from 'html-to-image';
 import { esc } from './fmt';
+// مكتبات التصدير تُحمَّل عند الطلب فقط (import ديناميكي) حتى لا تثقل تحميل التطبيق على الهاتف.
+let xlsxLib: any = null;
+async function loadXlsx() { return (xlsxLib ??= await import('xlsx')); }
 
 export const AppInfo = { org: 'النظام' };
 
@@ -29,7 +29,8 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 /** ملف Excel حقيقي (.xlsx) بترويسة عربية واتجاه من اليمين لليسار وأرقام قابلة للجمع. */
-export function exportXlsx(doc: XDoc) {
+export async function exportXlsx(doc: XDoc) {
+  const XLSX: any = await loadXlsx();
   const cols = doc.cols;
   const n = cols.length;
   const aoa: any[][] = [];
@@ -98,6 +99,7 @@ function pageHtml(doc: XDoc, idx: number, total: number, body: string) {
 
 /** PDF جاهز للطباعة: A4، عربي RTL، خط عربي مضمّن في الصفحة، رأس وتذييل وأرقام صفحات. */
 export async function exportPdf(doc: XDoc) {
+  const [{ jsPDF }, { toCanvas }] = await Promise.all([import('jspdf'), import('html-to-image')]);
   try { await (document as any).fonts?.ready; } catch { /* ignore */ }
   const host = document.createElement('div');
   host.setAttribute('dir', 'rtl');

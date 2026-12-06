@@ -9,13 +9,13 @@ import { Data, type Customer } from '../data';
   imports: [AppTable, AppForm, Modal],
   template: `
     <div class="grid g-3">
-      <div class="card stat"><div class="icon">👥</div><div><div class="label">العملاء</div><div class="value">{{ num(d.customers.items().length) }}</div></div></div>
-      <div class="card stat"><div class="icon">💳</div><div><div class="label">إجمالي مديونيات العملاء</div><div class="value">{{ money(debt()) }}</div></div></div>
-      <div class="card stat"><div class="icon">🚨</div><div><div class="label">عملاء متجاوزون للحد</div><div class="value">{{ num(over()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-users"></i></div><div><div class="label">العملاء</div><div class="value">{{ num(d.customers.items().length) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-card"></i></div><div><div class="label">إجمالي مديونيات العملاء</div><div class="value">{{ money(debt()) }}</div></div></div>
+      <div class="card stat"><div class="icon"><i class="ic ic-alert"></i></div><div><div class="label">عملاء متجاوزون للحد</div><div class="value">{{ num(over()) }}</div></div></div>
     </div>
     <div class="card">
       <div class="page-head"><h2>العملاء والآجل</h2>
-        @if (auth.can('customers.edit')) { <button class="btn primary" (click)="form.set({ creditLimit: 0, balance: 0 })">➕ عميل جديد</button> }
+        @if (auth.can('customers.edit')) { <button class="btn primary" (click)="form.set({ creditLimit: 0, balance: 0 })"><i class="ic ic-plus"></i> عميل جديد</button> }
       </div>
       <app-table [rows]="d.customers.items()" [cols]="cols" [actions]="acts()" csv="customers" [title]="'العملاء'" [clickable]="true" (rowClick)="stmt.set($event)" />
     </div>
@@ -68,7 +68,7 @@ export class Customers {
   ];
   protected acts = computed<RowAction<Customer>[]>(() => [
     ...(this.auth.can('customers.pay') ? [{ label: 'تحصيل', icon: '💵', kind: 'success' as const, show: (c: Customer) => c.balance > 0, run: (c: Customer) => this.pay.set(c) }] : []),
-    ...(this.auth.can('customers.edit') ? [{ label: 'تعديل', icon: '✏️', run: (c: Customer) => this.form.set({ ...c }) }] : []),
+    ...(this.auth.can('customers.edit') ? [{ label: 'تعديل', icon: '✏', run: (c: Customer) => this.form.set({ ...c }) }] : []),
   ]);
   live(c: Customer) { return this.d.customers.get(c.id) ?? c; }
   payFields(c: Customer): Field[] {

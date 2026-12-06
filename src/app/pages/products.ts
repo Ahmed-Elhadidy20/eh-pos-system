@@ -19,14 +19,14 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
     @if (tab() === 'p') {
       <div class="card">
         <div class="page-head"><h2>المنتجات</h2>
-          @if (auth.can('products.edit')) { <button class="btn primary" (click)="newProduct()">➕ منتج جديد</button> }
+          @if (auth.can('products.edit')) { <button class="btn primary" (click)="newProduct()"><i class="ic ic-plus"></i> منتج جديد</button> }
         </div>
         <app-table [rows]="d.products.items()" [cols]="cols" [actions]="acts()" csv="products" [title]="'المنتجات'" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
       </div>
     } @else {
       <div class="card">
         <div class="page-head"><h2>الأقسام</h2>
-          @if (auth.can('products.edit')) { <button class="btn primary" (click)="cat.set({})">➕ قسم جديد</button> }
+          @if (auth.can('products.edit')) { <button class="btn primary" (click)="cat.set({})"><i class="ic ic-plus"></i> قسم جديد</button> }
         </div>
         <app-table [rows]="d.categories.items()" [cols]="catCols" [actions]="catActs()" />
       </div>
@@ -34,7 +34,7 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
     @if (form(); as f) {
       <app-modal [title]="f['id'] ? 'تعديل منتج' : 'منتج جديد'" (closed)="form.set(null)">
         <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="saveProduct($event)" (cancel)="form.set(null)">
-          <button class="btn" type="button" (click)="genCode()">🔢 توليد باركود</button>
+          <button class="btn" type="button" (click)="genCode()"><i class="ic ic-hash"></i> توليد باركود</button>
         </app-form>
       </app-modal>
     }
@@ -65,19 +65,19 @@ export class Products {
   ];
   protected acts = computed<RowAction<Product>[]>(() => [
     ...(this.auth.can('products.edit') ? [
-      { label: 'تعديل', icon: '✏️', run: (p: Product) => this.form.set({ ...p }) },
+      { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p }) },
       { label: 'إيقاف', icon: '⛔', kind: 'danger' as const, show: (p: Product) => p.active, run: (p: Product) => this.setActive(p, false) },
       { label: 'تفعيل', icon: '✅', show: (p: Product) => !p.active, run: (p: Product) => this.setActive(p, true) },
     ] : []),
-    { label: 'ملصق باركود', icon: '🏷️', run: (p: Product) => this.label(p) },
+    { label: 'ملصق باركود', icon: '🏷', run: (p: Product) => this.label(p) },
   ]);
   protected catCols: Col<Category>[] = [
     { label: 'القسم', val: (c) => c.name },
     { label: 'عدد المنتجات', val: (c) => num(this.d.products.items().filter((p) => p.categoryId === c.id).length) },
   ];
   protected catActs = computed<RowAction<Category>[]>(() => this.auth.can('products.edit') ? [
-    { label: 'تعديل', icon: '✏️', run: (c) => this.cat.set({ ...c }) },
-    { label: 'حذف', icon: '🗑️', kind: 'danger', run: (c) => this.delCat(c) },
+    { label: 'تعديل', icon: '✏', run: (c) => this.cat.set({ ...c }) },
+    { label: 'حذف', icon: '🗑', kind: 'danger', run: (c) => this.delCat(c) },
   ] : []);
   protected fields = computed<Field[]>(() => {
     const isNew = !this.form()?.['id'];

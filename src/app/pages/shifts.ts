@@ -12,7 +12,7 @@ import { esc } from '../core/fmt';
   template: `
     @if (d.myShift(); as s) {
       <div class="card">
-        <div class="page-head"><h2>🟢 وردية #{{ num(s.no) }} مفتوحة</h2>
+        <div class="page-head"><h2><i class="ic ic-dot"></i> وردية #{{ num(s.no) }} مفتوحة</h2>
           <span class="muted small">منذ {{ dateTimeAr(s.openedAt) }} · {{ s.openedByName }}</span></div>
         <div class="grid g-4" style="margin:12px 0">
           <div class="card stat"><div><div class="label">افتتاحي</div><div class="value">{{ money(s.openingCash) }}</div></div></div>
@@ -22,10 +22,10 @@ import { esc } from '../core/fmt';
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           @if (auth.can('cash.move')) {
-            <button class="btn" (click)="mv.set('in')">⬇️ إيداع في الدرج</button>
-            <button class="btn" (click)="mv.set('out')">⬆️ سحب / مصروف</button>
+            <button class="btn" (click)="mv.set('in')"><i class="ic ic-download"></i> إيداع في الدرج</button>
+            <button class="btn" (click)="mv.set('out')"><i class="ic ic-upload"></i> سحب / مصروف</button>
           }
-          <button class="btn danger" (click)="close.set(s)">🔒 إغلاق الوردية</button>
+          <button class="btn danger" (click)="close.set(s)"><i class="ic ic-lock"></i> إغلاق الوردية</button>
         </div>
         <h3 style="margin:16px 0 8px">حركات الدرج في هذه الوردية</h3>
         <app-table [rows]="myMoves()" [cols]="mvCols" [searchable]="false" empty="لا حركات" />
@@ -103,7 +103,7 @@ export class Shifts {
     const sl = this.d.sales.items().filter((x) => x.shiftId === s.id);
     const rt = this.d.returns.items().filter((x) => x.shiftId === s.id);
     printDoc('تقرير وردية ' + s.no, `
-      <h1>تقرير وردية #${num(s.no)}</h1><div class="c muted">${esc(s.openedByName)} · ${dateTimeAr(s.openedAt)} ← ${dateTimeAr(s.closedAt)}</div>
+      <h1>تقرير وردية #${num(s.no)}</h1><div class="c muted">${esc(s.openedByName)} · ${dateTimeAr(s.openedAt)} <i class="ic ic-arrow-left"></i> ${dateTimeAr(s.closedAt)}</div>
       <table><tbody>
         <tr><td>عدد الفواتير</td><td>${num(sl.length)}</td></tr>
         <tr><td>إجمالي المبيعات</td><td>${money(sumBy(sl, (x) => x.total))}</td></tr>
