@@ -196,3 +196,10 @@ export async function seedDemo(d: Data, byName: string) {
   await setDoc(doc(db, PREFIX + '_meta', 'counters'), { sale: 6, return: 0, purchase: 2, shift: 2 }, { merge: true });
   return sales.length;
 }
+
+/** زر «إعادة ضبط الديمو»: يمسح السجلات التجريبية ثم يحمّلها من جديد. */
+export async function resetDemo(d: Data, byName: string, onProgress?: (done: number, total: number) => void) {
+  const cleared = await clearDemo(d, onProgress);
+  const products = await seedDemo(d, byName);
+  return { cleared, products };
+}
