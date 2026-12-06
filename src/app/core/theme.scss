@@ -197,7 +197,7 @@ tbody tr:hover { background: var(--brand-soft); }
 .modal-head .x { background: var(--bg); border: none; width: 34px; height: 34px; border-radius: 50%; font-size: 15px; }
 .small-modal { max-width: 420px; }
 /* toasts sit at the top centre and never take taps: they must not cover a dialog footer */
-.toasts { position: fixed; top: 10px; left: 0; right: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-inline: 12px; pointer-events: none; }
+.toasts { position: fixed; top: 62px; left: 0; right: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-inline: 12px; pointer-events: none; }
 .toasts .toast { pointer-events: none; max-width: min(520px, 100%); text-align: center; word-break: break-word; }
 .toasts .toast { position: static; background: #0f172a; }
 .toasts .toast.err { background: var(--danger); }

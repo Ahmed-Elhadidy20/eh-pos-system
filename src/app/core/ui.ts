@@ -10,7 +10,7 @@ export function errText(e: unknown): string {
   const msg = String(any?.message ?? any ?? '');
   if (code.includes('permission-denied') || msg.includes('insufficient permissions')) return 'ليست لديك صلاحية لتنفيذ هذا الإجراء.';
   if (code.includes('unavailable') || msg.includes('offline')) return 'تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.';
-  if (code.includes('failed-precondition') || msg.includes('index')) return 'الخادم يحتاج فهرساً لهذا الاستعلام. أبلغ المدير.';
+  if (code.includes('failed-precondition') || msg.includes('requires an index')) return 'الخادم يحتاج فهرساً لهذا الاستعلام. أبلغ المدير.';
   if (code.includes('resource-exhausted') || msg.includes('quota')) return 'تم تجاوز الحد المسموح مؤقتاً. حاول بعد قليل.';
   if (code.includes('auth/')) return msg;
   return msg && !/^[A-Za-z0-9 .:_\-]+$/.test(msg) ? msg : 'تعذر إتمام العملية. حاول مرة أخرى.';
