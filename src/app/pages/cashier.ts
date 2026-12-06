@@ -147,7 +147,7 @@ const HELD_KEY = 'possys.held';
     .tile { display: flex; flex-direction: column; gap: 4px; text-align: right; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
     .tile:hover:not(:disabled) { border-color: var(--brand); box-shadow: var(--shadow); }
     .tile:disabled { opacity: .45; }
-    .tn { font-weight: 700; min-height: 40px; } .tp { color: var(--brand); font-weight: 800; } .ts { font-size: 12px; color: var(--muted); } .ts.low { color: var(--warn); font-weight: 700; }
+    .tn { font-weight: 700; min-height: 40px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } .tp { color: var(--brand); font-weight: 800; } .ts { font-size: 12px; color: var(--muted); } .ts.low { color: var(--warn); font-weight: 700; }
     .cart { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 12px; }
     .cart-lines { max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
     .cl { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
