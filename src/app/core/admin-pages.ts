@@ -26,6 +26,12 @@ interface UserRow extends Profile { id: string; createdAt?: string }
         <app-form [fields]="fields()" [value]="form()!" [busy]="busy()" (save)="save($event)" (cancel)="form.set(null)" />
       </app-modal>
     }
+    @if (del(); as r) {
+      <app-modal [title]="'حذف ' + r.name" width="480px" (closed)="del.set(null)">
+        <p class="muted small" style="margin-bottom:10px">البروفايل بيتحذف فوراً فيفقد الدخول. اكتب كلمة مروره كمان لو عايز تمسح حساب الدخول نفسه من Firebase نهائياً.</p>
+        <app-form [fields]="delFields" [value]="{}" submitLabel="حذف" (save)="doRemove($event)" (cancel)="del.set(null)" />
+      </app-modal>
+    }
   `,
 })
 export class UsersPage {
@@ -88,11 +94,25 @@ export class UsersPage {
   /** rows from Coll carry the document id in `id`; profiles carry it in `uid` */
   protected uidOf(r: UserRow) { return (r as any).uid ?? r.id; }
   protected isUserOnly(r: UserRow) { return !!r.email && r.email.endsWith('@' + USER_DOMAIN); }
+  protected del = signal<UserRow | null>(null);
+  protected delFields: Field[] = [{ key: 'password', label: 'كلمة مرور المستخدم (اختياري لكن يمسح حساب الدخول نهائياً)', type: 'password' }];
   async remove(r: UserRow) {
     if (!(await this.ui.confirm(`حذف المستخدم ${r.name}؟ سيفقد الدخول للنظام فوراً.`, 'حذف', true))) return;
+    this.del.set(r);
+  }
+  /** الحذف: البروفايل دايماً (الدخول بيتقفل)، وحساب Firebase Auth كمان لو المدير كتب كلمة المرور. */
+  async doRemove(v: Record<string, any>) {
+    const r = this.del(); if (!r) return;
+    const pw = String(v['password'] ?? '').trim();
+    this.del.set(null);
     try {
       await deleteDoc(doc(db, `${PREFIX}_users`, this.uidOf(r)));
-      this.ui.toast('تم حذف المستخدم');
+      if (pw) {
+        await this.auth.deleteAuthUser(r.email, pw);
+        this.ui.toast('تم حذف المستخدم وحساب الدخول نهائياً');
+      } else {
+        this.ui.toast('تم حذف المستخدم وفقد الدخول فوراً — حساب الدخول لسه في Firebase Auth');
+      }
     } catch (e) { this.ui.error(e); }
   }
   async resetPw(r: UserRow) {
