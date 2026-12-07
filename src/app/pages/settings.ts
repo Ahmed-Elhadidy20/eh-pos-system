@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Data } from '../data';
 import { Meta } from '../core/meta-store';
+import { printThermal } from '../receipt';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
 import { clearDemo, demoCount, demoTotal, resetDemo, seedDemo } from '../seed';
@@ -15,6 +16,12 @@ import { shrinkImage } from '../core/img';
       <app-form [fields]="fields" [value]="meta.settings()" [cancelable]="false" [busy]="busy()" (save)="save($event)" />
     </div>
 
+
+    <div class="card" style="max-width:720px;margin-top:16px">
+      <h3><i class="ic ic-printer"></i> الطباعة الحرارية</h3>
+      <p class="muted">شغّل وكيل الطباعة على جهاز الكاشير (tools/print-agent.py) وسيبه شغال، وبعدها اضغط تجربة.</p>
+      <button class="btn" [disabled]="testing()" (click)="testThermal()">تجربة الطباعة</button>
+    </div>
 
     <div class="card" style="max-width:720px;margin-top:16px">
       <h3><i class="ic ic-settings"></i> شعار المتجر</h3>
@@ -80,8 +87,19 @@ export class Settings {
     { key: 'defaultMinStock', label: 'حد تنبيه المخزون الافتراضي', type: 'number', min: 0, required: true },
     { key: 'receiptFooter', label: 'نص أسفل الإيصال', full: true },
     { key: 'allowNegativeStock', label: 'السماح بالبيع مع رصيد صفر أو سالب', type: 'checkbox', full: true },
+    { key: 'printAgentUrl', label: 'عنوان وكيل الطباعة الحرارية (على جهاز الكاشير)', full: true },
+    { key: 'thermalAutoPrint', label: 'طباعة حرارية تلقائية بعد كل بيعة', type: 'checkbox', full: true },
   ];
 
+  protected testing = signal(false);
+  async testThermal() {
+    this.testing.set(true);
+    try {
+      await printThermal({ header: String(this.meta.settings()['storeName'] ?? ''), text: 'اختبار الطباعة الحرارية\n' + new Date().toLocaleString('ar-EG'), cut: true }, String(this.meta.settings()['printAgentUrl'] ?? ''));
+      this.ui.toast('تم إرسال صفحة اختبار للطابعة');
+    } catch (e) { this.ui.error(e); }
+    this.testing.set(false);
+  }
   async save(v: Record<string, any>) {
     this.busy.set(true);
     try { await this.meta.save(v); this.ui.toast('تم حفظ الإعدادات'); } catch (e) { this.ui.error(e); }
