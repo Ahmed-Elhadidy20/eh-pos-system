@@ -56,8 +56,13 @@ export function thermalPayload(s: Sale, set: Record<string, any>) {
 /** يبعت الإيصال لوكيل الطباعة على جهاز الكاشير. */
 export async function printThermal(payload: Record<string, unknown>, agentUrl: string) {
   const url = String(agentUrl || 'http://127.0.0.1:9110').replace(/\/+$/, '') + '/print';
-  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  if (!res.ok) throw new Error('وكيل الطباعة رد بخطأ ' + res.status + ' — تأكد إنه شغال على الجهاز');
+  let res: Response;
+  try {
+    res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  } catch {
+    throw new Error('تعذر الوصول لوكيل الطباعة على ' + url + '. شغّل tools/print-agent.py على جهاز الكاشير وسيبه شغال، وبعدها جرّب تاني.');
+  }
+  if (!res.ok) throw new Error('وكيل الطباعة رد بخطأ ' + res.status + '. تأكد إنه شغال على الجهاز.');
   return res.json();
 }
 
