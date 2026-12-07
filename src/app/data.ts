@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { increment, writeBatch, doc } from 'firebase/firestore';
+import { increment, writeBatch, doc, runTransaction } from 'firebase/firestore';
 import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
@@ -91,6 +91,7 @@ export class Data {
     await this.cashMoves.add({ shiftId, type, amount, reason, ...this.stamp(), byName: this.me().name });
   }
 
+  /** بيع كامل داخل معاملة واحدة: الترقيم + خصم المخزون + الفاتورة + رصيد العميل. */
   async completeSale(d: {
     items: SaleItem[]; discount: number; tax: number; cash: number; card: number; credit: number; change: number;
     customer?: Customer;
@@ -99,25 +100,42 @@ export class Data {
     if (!shift) throw new Error('افتح وردية أولاً');
     const subtotal = round2(sumBy(d.items, (i) => i.qty * i.price));
     const total = round2(subtotal - d.discount + d.tax);
-    const no = await this.meta.next('sale');
     const m = this.me(), st = this.stamp();
     const id = this.sales.newId();
-    const b = writeBatch(db);
-    b.set(this.ref('sales', id), {
-      no, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
-      customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
-      items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
-      cash: round2(d.cash - d.change), card: d.card, credit: d.credit, change: d.change,
-      returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
-    });
+    const allowNeg = !!this.meta.settings()['allowNegativeStock'];
+    const counterRef = doc(db, 'possys_meta', 'counters');
     const qtyBy = new Map<string, { qty: number; name: string }>();
     for (const i of d.items) { const e = qtyBy.get(i.productId) ?? { qty: 0, name: i.name }; e.qty += i.qty; qtyBy.set(i.productId, e); }
-    for (const [pid, e] of qtyBy) {
-      b.update(this.ref('products', pid), { stock: increment(-e.qty), updatedAt: st.at });
-      b.set(this.ref('stock_moves', this.moves.newId()), { productId: pid, productName: e.name, type: 'sale', qty: -e.qty, ref: '#' + no, note: '', ...st, by: m.name, createdAt: st.at, createdBy: m.id });
-    }
-    if (d.customer && d.credit > 0) b.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at, lastMovementId: id, lastMovementKind: 'sale' });
-    await b.commit();
+    const pids = [...qtyBy.keys()];
+
+    const no = await runTransaction(db, async (tx) => {
+      // كل القراءات الأول (شرط Firestore)، وبعدها كل الكتابات
+      const cSnap = await tx.get(counterRef);
+      const n = ((cSnap.data()?.['sale'] as number) ?? 0) + 1;
+      const snaps = [];
+      for (const pid of pids) snaps.push(await tx.get(this.ref('products', pid)));
+      if (!allowNeg) {
+        for (let k = 0; k < pids.length; k++) {
+          const want = qtyBy.get(pids[k])!.qty;
+          const have = (snaps[k].data()?.['stock'] as number) ?? 0;
+          if (have < want) throw new Error(`الكمية المتاحة من «${qtyBy.get(pids[k])!.name}» هي ${have} فقط`);
+        }
+      }
+      tx.set(counterRef, { sale: n }, { merge: true });
+      tx.set(this.ref('sales', id), {
+        no: n, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
+        customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
+        items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
+        cash: round2(d.cash - d.change), card: d.card, credit: d.credit, change: d.change,
+        returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
+      });
+      for (const [pid, e] of qtyBy) {
+        tx.update(this.ref('products', pid), { stock: increment(-e.qty), updatedAt: st.at });
+        tx.set(this.ref('stock_moves', this.moves.newId()), { productId: pid, productName: e.name, type: 'sale', qty: -e.qty, ref: '#' + n, note: '', ...st, by: m.name, createdAt: st.at, createdBy: m.id });
+      }
+      if (d.customer && d.credit > 0) tx.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at, lastMovementId: id, lastMovementKind: 'sale' });
+      return n;
+    });
     return { id, no, total };
   }
 
