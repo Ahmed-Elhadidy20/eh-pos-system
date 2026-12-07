@@ -1,4 +1,4 @@
-import { doc, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from './core/firebase';
 import { dayKey, round2 } from './core/fmt';
 import { Coll } from './core/store';
@@ -192,8 +192,26 @@ export async function seedDemo(d: Data, byName: string) {
     shiftId: 'sh-2', type: 'out', amount: 60, reason: 'مصاريف نقل', at: at(1, 15), date: day(1), byName,
   });
 
-  // Keep receipt numbers going after the demo invoices.
-  await setDoc(doc(db, PREFIX + '_meta', 'counters'), { sale: 6, return: 0, purchase: 2, shift: 2 }, { merge: true });
+  // الأرقام تكمل من أكبر رقم موجود فعلاً، مش من رقم ثابت: الديمو يفضل زي ما هو، وأي فاتورة
+  // حقيقية اتكتبت قبل إعادة الضبط بيفضل رقمها واللي بعدها يكمل من غير تكرار.
+  const counters: Record<string, number> = { sale: 6, return: 0, purchase: 2, shift: 2 };
+  const maxNo = (docs: { data: () => Record<string, unknown> }[], floor: number) =>
+    docs.reduce((m, x) => Math.max(m, Number(x.data()['no']) || 0), floor);
+  try {
+    const [sl, rt, pu, sh] = await Promise.all([
+      getDocs(collection(db, PREFIX + '_sales')),
+      getDocs(collection(db, PREFIX + '_returns')),
+      getDocs(collection(db, PREFIX + '_purchases')),
+      getDocs(collection(db, PREFIX + '_shifts')),
+    ]);
+    counters['sale'] = maxNo(sl.docs, counters['sale']);
+    counters['return'] = maxNo(rt.docs, counters['return']);
+    counters['purchase'] = maxNo(pu.docs, counters['purchase']);
+    counters['shift'] = maxNo(sh.docs, counters['shift']);
+  } catch {
+    // القراءة اترفضت أو النت قطع: أرقام الديمو كافية والعداد هيكمل منها
+  }
+  await setDoc(doc(db, PREFIX + '_meta', 'counters'), counters, { merge: true });
   return sales.length;
 }
 
