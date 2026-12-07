@@ -18,7 +18,7 @@ export interface Sale extends Base {
   no: number; date: string; at: string; shiftId: string; cashierId: string; cashierName: string;
   customerId: string; customerName: string; items: SaleItem[];
   subtotal: number; discount: number; tax: number; total: number;
-  cash: number; card: number; credit: number; change: number;
+  cash: number; card: number; wallet: number; credit: number; change: number;
   returned?: Record<string, number>; returnedTotal?: number;
 }
 export interface Return extends Base {
@@ -93,7 +93,7 @@ export class Data {
 
   /** بيع كامل داخل معاملة واحدة: الترقيم + خصم المخزون + الفاتورة + رصيد العميل. */
   async completeSale(d: {
-    items: SaleItem[]; discount: number; tax: number; cash: number; card: number; credit: number; change: number;
+    items: SaleItem[]; discount: number; tax: number; cash: number; card: number; wallet?: number; credit: number; change: number;
     customer?: Customer;
   }) {
     const shift = this.myShift();
@@ -126,7 +126,7 @@ export class Data {
         no: n, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
         customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
         items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
-        cash: round2(d.cash - d.change), card: d.card, credit: d.credit, change: d.change,
+        cash: round2(d.cash - d.change), card: d.card, wallet: round2(d.wallet ?? 0), credit: d.credit, change: d.change,
         returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
       });
       for (const [pid, e] of qtyBy) {
