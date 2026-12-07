@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
-import { Coll } from './store';
+import { Coll, whoami } from './store';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
 
 export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
@@ -76,7 +76,7 @@ export class Auth {
   private onUser(u: User | null) {
     this.unsubProfile?.(); this.unsubRole?.();
     Coll.setReady(false);
-    this.profile.set(null); this.perms.set([]);
+    this.profile.set(null); this.perms.set([]); whoami.id = ''; whoami.name = '';
     if (!u || u.isAnonymous) {
       if (u?.isAnonymous) void signOut(fbAuth);
       this.set('out');
@@ -91,7 +91,7 @@ export class Auth {
           return;
         }
         const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
-        this.profile.set(p);
+        this.profile.set(p); whoami.id = p.uid; whoami.name = p.name;
         if (!p.active) { this.set('inactive'); Coll.setReady(false); return; }
         this.unsubRole?.();
         if (p.role === 'admin') { this.set('in'); Coll.setReady(true); return; }
