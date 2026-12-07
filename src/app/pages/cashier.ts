@@ -2,7 +2,7 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { AppForm, Modal, Ui, type Field } from '../core/ui';
 import { money, num, round2, sumBy } from '../core/fmt';
 import { Data, type Customer, type Product, type SaleItem } from '../data';
-import { printReceipt } from '../receipt';
+import { printReceipt, printThermal, thermalPayload } from '../receipt';
 import { Auth } from '../core/auth';
 
 interface Line { productId: string; name: string; price: number; cost: number; qty: number; stock: number; unit: string }
@@ -304,6 +304,9 @@ export class Cashier {
       if (this.autoPrint()) {
         const sale = { no: r.no, at: new Date().toISOString(), cashierName: this.auth.profile()?.name ?? '', customerName: cust?.name ?? '', items, subtotal: this.subtotal(), discount: this.discount(), tax: this.tax(), total: r.total, cash: this.p.cash - this.change(), card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change() };
         printReceipt(sale as any, this.d.meta.settings());
+        if (this.d.meta.settings()['thermalAutoPrint']) {
+          void printThermal(thermalPayload(sale as any, this.d.meta.settings()), String(this.d.meta.settings()['printAgentUrl'] ?? '')).catch((e) => this.ui.error(e));
+        }
       }
       this.reset();
     } catch (e) { this.ui.error(e); }
