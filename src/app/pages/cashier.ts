@@ -111,6 +111,7 @@ const HELD_KEY = 'possys.held';
         <div class="form-grid">
           <div class="field"><label>نقدي (المستلم)</label><input class="input" type="number" min="0" [value]="p.cash" (input)="setP('cash', $any($event.target).value)" /></div>
           <div class="field"><label>بطاقة</label><input class="input" type="number" min="0" [value]="p.card" (input)="setP('card', $any($event.target).value)" /></div>
+          <div class="field"><label>محفظة إلكترونية</label><input class="input" type="number" min="0" [value]="p.wallet" (input)="setP('wallet', $any($event.target).value)" /></div>
           <div class="field"><label>آجل (على حساب العميل)</label><input class="input" type="number" min="0" [value]="p.credit" (input)="setP('credit', $any($event.target).value)" /></div>
           <div class="field"><label>العميل</label>
             <select class="select" (change)="custId.set($any($event.target).value)">
@@ -121,6 +122,7 @@ const HELD_KEY = 'possys.held';
         <div class="row" style="margin:10px 0;flex-wrap:wrap;gap:6px">
           <button class="btn sm" (click)="fill('cash')">الكل نقداً</button>
           <button class="btn sm" (click)="fill('card')">الكل بطاقة</button>
+          <button class="btn sm" (click)="fill('wallet')">الكل محفظة</button>
           <button class="btn sm" (click)="fill('credit')">الكل آجل</button>
         </div>
         <div class="grid g-2" style="margin-bottom:6px">
@@ -208,7 +210,7 @@ export class Cashier {
       this.ui.toast('تم تسجيل العميل وربطه بالفاتورة');
     } catch (e) { this.ui.error(e); }
   }
-  protected p = { cash: 0, card: 0, credit: 0 };
+  protected p = { cash: 0, card: 0, wallet: 0, credit: 0 };
   private pv = signal(0);
   protected held = signal<Held[]>(JSON.parse(localStorage.getItem(HELD_KEY) ?? '[]'));
   protected autoPrint = signal(localStorage.getItem('possys.autoprint') !== '0');
@@ -223,7 +225,7 @@ export class Cashier {
   protected subtotal = computed(() => round2(sumBy(this.lines(), (l) => l.price * l.qty)));
   protected tax = computed(() => round2(Math.max(0, this.subtotal() - this.discount()) * this.taxRate() / 100));
   protected total = computed(() => round2(Math.max(0, this.subtotal() - this.discount()) + this.tax()));
-  protected paidSum = computed(() => (this.pv(), round2(this.p.cash + this.p.card + this.p.credit)));
+  protected paidSum = computed(() => (this.pv(), round2(this.p.cash + this.p.card + this.p.wallet + this.p.credit)));
   protected remaining = computed(() => (this.pv(), round2(Math.max(0, this.total() - this.paidSum()))));
   protected change = computed(() => (this.pv(), round2(Math.max(0, this.paidSum() - this.total()))));
   protected payError = computed(() => {
@@ -287,20 +289,20 @@ export class Cashier {
   }
   setAuto(v: boolean) { this.autoPrint.set(v); localStorage.setItem('possys.autoprint', v ? '1' : '0'); }
 
-  pay() { this.p = { cash: this.total(), card: 0, credit: 0 }; this.pv.update((x) => x + 1); this.paying.set(true); }
-  setP(k: 'cash' | 'card' | 'credit', v: string) { this.p[k] = Math.max(0, Number(v) || 0); this.pv.update((x) => x + 1); }
-  fill(k: 'cash' | 'card' | 'credit') { this.p = { cash: 0, card: 0, credit: 0, [k]: this.total() } as typeof this.p; this.pv.update((x) => x + 1); }
+  pay() { this.p = { cash: this.total(), card: 0, wallet: 0, credit: 0 }; this.pv.update((x) => x + 1); this.paying.set(true); }
+  setP(k: 'cash' | 'card' | 'wallet' | 'credit', v: string) { this.p[k] = Math.max(0, Number(v) || 0); this.pv.update((x) => x + 1); }
+  fill(k: 'cash' | 'card' | 'wallet' | 'credit') { this.p = { cash: 0, card: 0, wallet: 0, credit: 0, [k]: this.total() } as typeof this.p; this.pv.update((x) => x + 1); }
 
   async finish() {
     this.busy.set(true);
     try {
       const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
       const cust: Customer | undefined = this.d.customers.get(this.custId());
-      const r = await this.d.completeSale({ items, discount: this.discount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, credit: this.p.credit, change: this.change(), customer: cust });
+      const r = await this.d.completeSale({ items, discount: this.discount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
       this.paying.set(false);
       this.ui.toast(`تم إصدار الفاتورة #${num(r.no)}`);
       if (this.autoPrint()) {
-        const sale = { no: r.no, at: new Date().toISOString(), cashierName: this.auth.profile()?.name ?? '', customerName: cust?.name ?? '', items, subtotal: this.subtotal(), discount: this.discount(), tax: this.tax(), total: r.total, cash: this.p.cash - this.change(), card: this.p.card, credit: this.p.credit, change: this.change() };
+        const sale = { no: r.no, at: new Date().toISOString(), cashierName: this.auth.profile()?.name ?? '', customerName: cust?.name ?? '', items, subtotal: this.subtotal(), discount: this.discount(), tax: this.tax(), total: r.total, cash: this.p.cash - this.change(), card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change() };
         printReceipt(sale as any, this.d.meta.settings());
       }
       this.reset();
