@@ -65,6 +65,13 @@ for (const s of cfg.systems) {
       allow read: if ok${F}();
       allow write: if docId == 'counters' ? ok${F}() : can${F}('settings.edit');
     }
+    // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
+    // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
+    match /${p}_audit/{id} {
+      allow read: if can${F}('users.view') || can${F}('settings.edit');
+      allow create: if ok${F}() && role${F}() != 'demo';
+      allow update, delete: if false;
+    }
 `;
   // ---- money lock -------------------------------------------------------------
   // A locked field (customers.balance, suppliers.balance, invoices.paid) may only move by exactly
