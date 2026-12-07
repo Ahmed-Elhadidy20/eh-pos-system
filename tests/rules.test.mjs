@@ -1,5 +1,7 @@
-// Rules tests for the money lock (V2). Run with:
-//   npm test        (from tests/ — starts the Firestore emulator and runs this file)
+// Rules tests for the money locks (V2) of both systems in this ruleset.
+// Run with:
+//   cd tests && npm install   (first time only: pulls firebase-tools + the rules testing library)
+//   npm test                  (starts the Firestore emulator and runs this file)
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc, updateDoc, writeBatch, increment } from 'firebase/firestore';
