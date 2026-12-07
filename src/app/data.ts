@@ -1,5 +1,5 @@
 import { Injectable, computed, inject } from '@angular/core';
-import { increment, writeBatch, doc, runTransaction } from 'firebase/firestore';
+import { addDoc, collection, increment, writeBatch, doc, runTransaction } from 'firebase/firestore';
 import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
@@ -136,6 +136,7 @@ export class Data {
       if (d.customer && d.credit > 0) tx.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at, lastMovementId: id, lastMovementKind: 'sale' });
       return n;
     });
+    void addDoc(collection(db, 'possys_audit'), { at: st.at, byId: m.id, byName: m.name, action: 'create', entity: 'possys_sales', entityId: id, details: { no, total, items: d.items.length } }).catch(() => undefined);
     return { id, no, total };
   }
 
