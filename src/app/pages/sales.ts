@@ -32,7 +32,7 @@ import { printReceipt, printReturn } from '../receipt';
           <dt>المجموع</dt><dd>{{ money(s.subtotal) }}</dd>
           <dt>الخصم</dt><dd>{{ money(s.discount) }}</dd><dt>الضريبة</dt><dd>{{ money(s.tax) }}</dd>
           <dt class="bold">الإجمالي</dt><dd class="bold">{{ money(s.total) }}</dd>
-          <dt>نقدي / بطاقة / آجل</dt><dd>{{ money(s.cash) }} / {{ money(s.card) }} / {{ money(s.credit) }}</dd>
+          <dt>نقدي / بطاقة / محفظة / آجل</dt><dd>{{ money(s.cash) }} / {{ money(s.card) }} / {{ money(s.wallet ?? 0) }} / {{ money(s.credit) }}</dd>
           @if (s.returnedTotal) { <dt>إجمالي المرتجع</dt><dd class="down">{{ money(s.returnedTotal) }}</dd> }
         </dl>
         <div class="actions" style="display:flex;gap:10px;margin-top:14px">
@@ -84,7 +84,7 @@ export class Sales {
     { label: 'العميل', val: (s) => s.customerName || '—' },
     { label: 'الأصناف', val: (s) => num(s.items.length), raw: (s) => s.items.length },
     { label: 'الإجمالي', val: (s) => money(s.total), raw: (s) => s.total },
-    { label: 'الدفع', val: (s) => [s.cash > 0 ? 'نقدي' : '', s.card > 0 ? 'بطاقة' : '', s.credit > 0 ? 'آجل' : ''].filter(Boolean).join(' + ') },
+    { label: 'الدفع', val: (s) => [s.cash > 0 ? 'نقدي' : '', s.card > 0 ? 'بطاقة' : '', (s.wallet ?? 0) > 0 ? 'محفظة' : '', s.credit > 0 ? 'آجل' : ''].filter(Boolean).join(' + ') },
     { label: 'مرتجع', badge: (s) => (s.returnedTotal ? { t: money(s.returnedTotal), k: 'warn' } : null) },
   ];
   protected acts = computed<RowAction<Sale>[]>(() => [{ label: 'طباعة', icon: '🖨', run: (s) => this.print(s) }]);
