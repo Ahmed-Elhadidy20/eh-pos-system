@@ -7,6 +7,7 @@ export function printReceipt(s: Sale, set: Record<string, any>) {
   const pay = [
     s.cash > 0 ? `<div class="row"><span>نقدي</span><span>${money(s.cash)}</span></div>` : '',
     s.card > 0 ? `<div class="row"><span>بطاقة</span><span>${money(s.card)}</span></div>` : '',
+    (s.wallet ?? 0) > 0 ? `<div class="row"><span>محفظة</span><span>${money(s.wallet)}</span></div>` : '',
     s.credit > 0 ? `<div class="row"><span>آجل (${esc(s.customerName)})</span><span>${money(s.credit)}</span></div>` : '',
     s.change > 0 ? `<div class="row"><span>الباقي للعميل</span><span>${money(s.change)}</span></div>` : '',
   ].join('');
