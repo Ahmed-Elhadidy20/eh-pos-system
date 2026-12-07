@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import {
   createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword,
-  signOut, updatePassword, reauthenticateWithCredential, EmailAuthProvider, type User,
+  signOut, updatePassword, deleteUser, reauthenticateWithCredential, EmailAuthProvider, type User,
 } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
@@ -132,6 +132,14 @@ export class Auth {
   logout() { return signOut(fbAuth); }
   reset(email: string) { return sendPasswordResetEmail(fbAuth, email.trim()); }
 
+  /** حذف حساب الدخول نفسه (Firebase Auth). العميل مبيعرفش يمسح مستخدم غيره غير لو دخل بحسابه،
+   *  فبنستخدم نسخة Auth تانية وبندخل بكلمة مرور المستخدم اللي المدير بيكتبها لحظة الحذف. */
+  async deleteAuthUser(email: string, password: string) {
+    const a = secondaryAuth();
+    const cred = await signInWithEmailAndPassword(a, email, password);
+    await deleteUser(cred.user);
+    await signOut(a);
+  }
   async changeOwnPassword(current: string, next: string) {
     const u = fbAuth.currentUser!;
     await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, current));
