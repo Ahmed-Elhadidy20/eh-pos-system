@@ -37,7 +37,7 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
             @if (days().labels.length) { <app-bar-chart [labels]="days().labels" [values]="days().values" /> } @else { <div class="empty">لا مبيعات في الفترة</div> }
           </div>
           <div class="card"><h3>طرق الدفع</h3>
-            <app-donut [labels]="['نقدي', 'بطاقة', 'آجل']" [values]="pay()" />
+            <app-donut [labels]="['نقدي', 'بطاقة', 'محفظة', 'آجل']" [values]="pay()" />
           </div>
         </div>
         <div class="card"><h3>المبيعات حسب القسم</h3><app-table [rows]="byCat()" [cols]="aggCols" [searchable]="false" csv="by-category" [title]="'المبيعات حسب القسم'" /></div>
@@ -84,7 +84,7 @@ export class Reports {
     const keys = [...m.keys()].sort().slice(-31);
     return { labels: keys.map((k) => k.slice(8) + '/' + k.slice(5, 7)), values: keys.map((k) => sumBy(m.get(k)!, (s) => s.total)) };
   });
-  protected pay = computed(() => [sumBy(this.sales(), (s) => s.cash), sumBy(this.sales(), (s) => s.card), sumBy(this.sales(), (s) => s.credit)]);
+  protected pay = computed(() => [sumBy(this.sales(), (s) => s.cash), sumBy(this.sales(), (s) => s.card), sumBy(this.sales(), (s) => s.wallet ?? 0), sumBy(this.sales(), (s) => s.credit)]);
 
   private agg(keyOf: (s: any, i: any) => string): Agg[] {
     const m = new Map<string, Agg>();
