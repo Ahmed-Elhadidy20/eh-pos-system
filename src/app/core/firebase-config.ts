@@ -9,4 +9,9 @@ export const firebaseConfig = {
   storageBucket: 'eh-pos-system.firebasestorage.app',
   messagingSenderId: '201271044547',
   appId: '1:201271044547:web:a66ec12809178bc2d0b576',
+  /**
+   * App Check site key (reCAPTCHA v3 / Fraud Defense). فاضي = App Check مش متفعّل.
+   * لما المفتاح يتحط هنا، التطبيق يبعت توكنات App Check تلقائياً.
+   */
+  appCheckSiteKey: '',
 };
