@@ -16,6 +16,7 @@ export const routes: Routes = [
   { path: 'reports', canActivate: [permGuard], data: { perm: 'reports.view' }, loadComponent: () => import('./pages/reports').then((m) => m.Reports) },
   { path: 'users', canActivate: [permGuard], data: { perm: 'users.view' }, loadComponent: () => import('./core/admin-pages').then((m) => m.UsersPage) },
   { path: 'roles', canActivate: [permGuard], data: { perm: 'users.view' }, loadComponent: () => import('./core/admin-pages').then((m) => m.RolesPage) },
+  { path: 'audit', canActivate: [permGuard], data: { perm: 'users.view' }, loadComponent: () => import('./pages/audit').then((m) => m.Audit) },
   { path: 'settings', canActivate: [permGuard], data: { perm: 'settings.edit' }, loadComponent: () => import('./pages/settings').then((m) => m.Settings) },
   { path: 'denied', component: Denied },
   { path: '**', redirectTo: '' },
