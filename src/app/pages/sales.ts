@@ -3,7 +3,7 @@ import { Auth } from '../core/auth';
 import { addDays, dateTimeAr, dayKey, money, num, sumBy } from '../core/fmt';
 import { AppTable, Modal, Ui, type Col, type RowAction } from '../core/ui';
 import { Data, type Sale } from '../data';
-import { printReceipt, printReturn } from '../receipt';
+import { printReceipt, printReturn, printThermal, thermalPayload } from '../receipt';
 
 @Component({
   selector: 'app-sales',
@@ -87,7 +87,14 @@ export class Sales {
     { label: 'الدفع', val: (s) => [s.cash > 0 ? 'نقدي' : '', s.card > 0 ? 'بطاقة' : '', (s.wallet ?? 0) > 0 ? 'محفظة' : '', s.credit > 0 ? 'آجل' : ''].filter(Boolean).join(' + ') },
     { label: 'مرتجع', badge: (s) => (s.returnedTotal ? { t: money(s.returnedTotal), k: 'warn' } : null) },
   ];
-  protected acts = computed<RowAction<Sale>[]>(() => [{ label: 'طباعة', icon: '🖨', run: (s) => this.print(s) }]);
+  protected acts = computed<RowAction<Sale>[]>(() => [
+    { label: 'طباعة', icon: '🖨', run: (s) => this.print(s) },
+    { label: 'طباعة حرارية', icon: '🧾', run: (s) => this.printThermalRow(s) },
+  ]);
+  async printThermalRow(s: Sale) {
+    try { await printThermal(thermalPayload(s, this.d.meta.settings()), String(this.d.meta.settings()['printAgentUrl'] ?? '')); this.ui.toast('تم إرسال الإيصال للطابعة الحرارية'); }
+    catch (e) { this.ui.error(e); }
+  }
   print(s: Sale) { printReceipt(s, this.d.meta.settings()); }
 
   startReturn(s: Sale) {
