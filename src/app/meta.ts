@@ -66,4 +66,6 @@ export const SETTINGS_DEFAULTS = {
   allowNegativeStock: false,
   defaultMinStock: 5,
   logo: '',
+  printAgentUrl: 'http://127.0.0.1:9110',
+  thermalAutoPrint: false,
 };
