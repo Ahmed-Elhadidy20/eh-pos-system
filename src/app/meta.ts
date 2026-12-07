@@ -51,6 +51,7 @@ export const NAV: { path: string; label: string; ico: string; perm?: string }[] 
   { path: '/reports', label: 'التقارير', ico: '📈', perm: 'reports.view' },
   { path: '/users', label: 'المستخدمون', ico: '🔐', perm: 'users.view' },
   { path: '/roles', label: 'الأدوار والصلاحيات', ico: '🛡️', perm: 'users.view' },
+  { path: '/audit', label: 'سجل التغييرات', ico: '📜', perm: 'users.view' },
   { path: '/settings', label: 'الإعدادات', ico: '⚙️', perm: 'settings.edit' },
 ];
 
