@@ -1,10 +1,13 @@
 import { signal } from '@angular/core';
 import {
-  collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
+  addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
 } from 'firebase/firestore';
 import { db, fbAuth } from './firebase';
 
 export interface Base { id: string; createdAt?: string; createdBy?: string; updatedAt?: string }
+
+/** مين اللي بيكتب: بيتظبط من Auth بعد تحميل الملف الشخصي، عشان سجل التغييرات يكتب الاسم مش الـ uid بس. */
+export const whoami = { id: '', name: '' };
 
 /** Wait for a write but do not hang the screen when offline: queued writes sync later. */
 export function settle<T>(p: Promise<T>, ms = 6000): Promise<T | void> {
@@ -67,15 +70,22 @@ export class Coll<T extends Base> {
 
   async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId()) {
     await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' }));
+    this.log('create', id);
     return id;
   }
   async set(id: string, data: Record<string, unknown>) {
-    await settle(setDoc(this.ref(id), data, { merge: true }));
+    await settle(setDoc(this.ref(id), data, { merge: true }));    this.log('update', id);
   }
   async update(id: string, patch: Record<string, unknown>) {
-    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));
+    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));    this.log('update', id);
   }
-  async remove(id: string) { await settle(deleteDoc(this.ref(id))); }
+  async remove(id: string) { await settle(deleteDoc(this.ref(id))); this.log('delete', id); }
+  /** سجل التغييرات: بيتكتب بعد نجاح العملية، وفشله ما يفشّلش العملية نفسها. */
+  private log(action: string, id: string, details: Record<string, unknown> = {}) {
+    if (!whoami.id) return;
+    const audit = this.name.split('_')[0] + '_audit';
+    void addDoc(collection(db, audit), { at: new Date().toISOString(), byId: whoami.id, byName: whoami.name, action, entity: this.name, entityId: id, details }).catch(() => undefined);
+  }
   /** كل مستندات المجموعة مع بياناتها، بغض النظر عن نافذة التاريخ المحمّلة في الشاشة. */
   async allDocs(): Promise<{ id: string; data: any }[]> {
     const snap = await getDocs(query(collection(db, this.name)));
