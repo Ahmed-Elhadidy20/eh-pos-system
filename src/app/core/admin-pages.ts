@@ -3,9 +3,10 @@ import { Auth, authMessage, type Profile } from './auth';
 import { Coll } from './store';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from './ui';
 import { DEFAULT_ROLES, PERMS, PREFIX, ROLE_LABELS, USER_DOMAIN } from '../meta';
-import { dateAr } from './fmt';
+import { dateAr, dayKey, money, num, sumBy } from './fmt';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from './firebase';
+import { Data, type Expense } from '../data';
 
 interface Role { id: string; name: string; perms: string[]; system?: boolean }
 interface UserRow extends Profile { id: string; createdAt?: string }
@@ -197,3 +198,90 @@ export class RolesPage {
   }
 }
 void DEFAULT_ROLES;
+
+/** المصروفات المستقلة عن درج الكاشير: إيجار، كهرباء، رواتب، صيانة… */
+@Component({
+  selector: 'app-expenses',
+  imports: [AppTable, AppForm, Modal],
+  template: `
+    <div class="card">
+      <div class="page-head"><h2><i class="ic ic-sheet"></i> المصروفات</h2>
+        @if (auth.can('expenses.manage')) { <button class="btn primary" (click)="openNew()"><i class="ic ic-plus"></i> مصروف جديد</button> }
+      </div>
+      <p class="muted small" style="margin-bottom:10px">مصروفات المحل (إيجار، كهرباء، رواتب، صيانة…) — مستقلة تماماً عن درج الكاشير، مش بتخصم من الوردية.</p>
+      <div class="grid g-3" style="margin-bottom:12px">
+        <div class="card stat"><div><div class="label">مصروفات الفترة</div><div class="value down">{{ money(total()) }}</div></div></div>
+        <div class="card stat"><div><div class="label">عدد السجلات</div><div class="value">{{ num(rows().length) }}</div></div></div>
+        <div class="card stat"><div><div class="label">أكبر بند</div><div class="value">{{ topCat() }}</div></div></div>
+      </div>
+      <div class="toolbar" style="margin-bottom:10px">
+        <label class="small muted">من</label><input class="input" style="width:150px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
+        <span class="chip">{{ dateAr(from()) }}</span>
+        <label class="small muted">إلى</label><input class="input" style="width:150px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
+        <span class="chip">{{ dateAr(to()) }}</span>
+      </div>
+      <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="expenses" [title]="'المصروفات'" placeholder="بحث بالبند أو البيان…" [searchKeys]="key" />
+    </div>
+    @if (form(); as f) {
+      <app-modal title="مصروف جديد" width="480px" (closed)="form.set(null)">
+        <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="save($event)" (cancel)="form.set(null)" />
+      </app-modal>
+    }
+  `,
+})
+export class Expenses {
+  protected d = inject(Data);
+  protected auth = inject(Auth);
+  private ui = inject(Ui);
+  protected num = num; protected money = money; protected dateAr = dateAr;
+  protected from = signal(dayKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
+  protected to = signal(dayKey());
+  protected form = signal<Record<string, any> | null>(null);
+  protected busy = signal(false);
+  protected key = (e: Expense) => `${e.category} ${e.note} ${e.paidBy}`;
+  protected rows = computed(() => this.d.expenses.items().filter((e) => e.date >= this.from() && e.date <= this.to()).sort((a, b) => b.date.localeCompare(a.date)));
+  protected total = computed(() => sumBy(this.rows(), (e) => e.amount));
+  protected topCat = computed(() => {
+    const m = new Map<string, number>();
+    for (const e of this.rows()) m.set(e.category, (m.get(e.category) ?? 0) + e.amount);
+    const best = [...m.entries()].sort((a, b) => b[1] - a[1])[0];
+    return best ? `${best[0]} · ${money(best[1])}` : '—';
+  });
+  protected cols: Col<Expense>[] = [
+    { label: 'التاريخ', val: (e) => dateAr(e.date), raw: (e) => e.date },
+    { label: 'البند', val: (e) => e.category },
+    { label: 'المبلغ', val: (e) => money(e.amount), raw: (e) => e.amount },
+    { label: 'طريقة الدفع', val: (e) => (e.method === 'cash' ? 'نقدي من خارج الدرج' : e.method === 'bank' ? 'تحويل بنكي' : 'محفظة') },
+    { label: 'البيان', val: (e) => e.note || '—' },
+    { label: 'سجّله', val: (e) => e.paidBy },
+  ];
+  protected acts = computed<RowAction<Expense>[]>(() => this.auth.can('expenses.manage') ? [
+    { label: 'حذف', icon: '🗑', kind: 'danger' as const, run: (e: Expense) => this.del(e) },
+  ] : []);
+  protected fields = computed<Field[]>(() => {
+    const cats = String(this.d.meta.get('expenseCategories') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    return [
+      { key: 'date', label: 'التاريخ', type: 'date', required: true },
+      { key: 'category', label: 'البند', type: 'select', required: true, options: cats.map((c) => ({ v: c, l: c })) },
+      { key: 'amount', label: 'المبلغ', type: 'number', required: true, min: 0.01 },
+      { key: 'method', label: 'طريقة الدفع', type: 'select', required: true, options: [{ v: 'cash', l: 'نقدي من خارج الدرج' }, { v: 'bank', l: 'تحويل بنكي' }, { v: 'wallet', l: 'محفظة إلكترونية' }] },
+      { key: 'note', label: 'البيان / ملاحظات', type: 'textarea' },
+    ];
+  });
+  openNew() {
+    const cats = String(this.d.meta.get('expenseCategories') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    this.form.set({ date: dayKey(), category: cats[0] ?? 'أخرى', amount: 0, method: 'cash', note: '' });
+  }
+  async save(v: Record<string, any>) {
+    this.busy.set(true);
+    try {
+      await this.d.addExpense({ date: String(v['date']), category: String(v['category']), amount: Number(v['amount']) || 0, note: String(v['note'] ?? ''), method: (v['method'] as 'cash' | 'bank' | 'wallet') ?? 'cash' });
+      this.form.set(null); this.ui.toast('تم تسجيل المصروف');
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
+  }
+  async del(e: Expense) {
+    if (!(await this.ui.confirm(`حذف مصروف «${e.category}» بقيمة ${money(e.amount)}؟`, 'حذف', true))) return;
+    try { await this.d.removeExpense(e.id); this.ui.toast('تم الحذف'); } catch (err) { this.ui.error(err); }
+  }
+}
