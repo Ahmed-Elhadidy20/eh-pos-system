@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
-import { Coll, whoami } from './store';
+import { Coll, audit, whoami } from './store';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
 
 export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
@@ -41,6 +41,7 @@ export class Auth {
   private unsubProfile?: Unsubscribe;
   private unsubRole?: Unsubscribe;
   private waiters: (() => void)[] = [];
+  private loggedIn = false;
 
   constructor() {
     Coll.can = (p) => this.can(p);
@@ -76,7 +77,7 @@ export class Auth {
   private onUser(u: User | null) {
     this.unsubProfile?.(); this.unsubRole?.();
     Coll.setReady(false);
-    this.profile.set(null); this.perms.set([]); whoami.id = ''; whoami.name = '';
+    this.profile.set(null); this.perms.set([]); whoami.id = ''; whoami.name = ''; this.loggedIn = false;
     if (!u || u.isAnonymous) {
       if (u?.isAnonymous) void signOut(fbAuth);
       this.set('out');
@@ -92,6 +93,7 @@ export class Auth {
         }
         const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
         this.profile.set(p); whoami.id = p.uid; whoami.name = p.name;
+        if (!this.loggedIn) { this.loggedIn = true; audit('login', 'possys_users', p.uid, { user: p.name, role: p.role }); }
         if (!p.active) { this.set('inactive'); Coll.setReady(false); return; }
         this.unsubRole?.();
         if (p.role === 'admin') { this.set('in'); Coll.setReady(true); return; }
