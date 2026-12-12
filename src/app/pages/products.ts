@@ -38,7 +38,10 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
     @if (tab() === 'p') {
       <div class="card">
         <div class="page-head"><h2>المنتجات</h2>
-          @if (auth.can('products.edit')) { <button class="btn primary" (click)="newProduct()"><i class="ic ic-plus"></i> منتج جديد</button> }
+          <div class="row" style="gap:8px">
+            @if (auth.can('products.edit')) { <button class="btn" (click)="importOpen.set(true)"><i class="ic ic-download"></i> استيراد من Excel/CSV</button> }
+            @if (auth.can('products.edit')) { <button class="btn primary" (click)="newProduct()"><i class="ic ic-plus"></i> منتج جديد</button> }
+          </div>
         </div>
         <app-table [rows]="d.products.items()" [cols]="cols" [actions]="acts()" csv="products" [title]="'المنتجات'" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
       </div>
@@ -154,6 +157,102 @@ export class Products {
   }
   clearImage() { this.form.update((f) => (f ? { ...f, image: '' } : f)); }
   genCode() { const c = '2' + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 900) + 100); this.form.update((f) => ({ ...f, barcode: c })); }
+  /* ---------- استيراد من Excel/CSV ---------- */
+  protected importOpen = signal(false);
+  protected importText = signal('');
+  protected importErrors = signal<string[]>([]);
+  /** تقسيم سطر CSV مع احترام علامات التنصيص */
+  private splitCsv(line: string): string[] {
+    const out: string[] = []; let cur = ''; let q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
+      else if ((ch === ',' || ch === ';' || ch === '\t') && !q) { out.push(cur); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur);
+    return out.map((x) => x.trim());
+  }
+  protected importPreview = computed(() => {
+    const lines = this.importText().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (!lines.length) return [];
+    const head = this.splitCsv(lines[0]).map((h) => h.toLowerCase());
+    const hasHeader = head.some((h) => /name|اسم|barcode|باركود|price|سعر/.test(h));
+    const idx = (names: string[], fallback: number) => { const i = head.findIndex((h) => names.some((n) => h.includes(n))); return i >= 0 ? i : fallback; };
+    const iName = hasHeader ? idx(['name', 'اسم'], 0) : 0;
+    const iBar = hasHeader ? idx(['barcode', 'باركود'], 1) : 1;
+    const iCat = hasHeader ? idx(['category', 'قسم'], 2) : 2;
+    const iPrice = hasHeader ? idx(['price', 'بيع'], 3) : 3;
+    const iCost = hasHeader ? idx(['cost', 'تكلفة'], 4) : 4;
+    const iStock = hasHeader ? idx(['stock', 'رصيد'], 5) : 5;
+    const iMin = hasHeader ? idx(['min', 'تنبيه'], 6) : 6;
+    const iUnit = hasHeader ? idx(['unit', 'وحدة'], 7) : 7;
+    const iWhole = hasHeader ? idx(['wholesale', 'جملة'], 8) : 8;
+    const iExp = hasHeader ? idx(['expiry', 'صلاحية'], 9) : 9;
+    const rows: { name: string; barcode: string; category: string; price: number; cost: number; stock: number; minStock: number; unit: string; priceWholesale: number; expiry: string }[] = [];
+    const errs: string[] = [];
+    const body = hasHeader ? lines.slice(1) : lines;
+    body.forEach((line, n) => {
+      const c = this.splitCsv(line);
+      const name = (c[iName] ?? '').trim();
+      if (!name) { errs.push(`سطر ${n + (hasHeader ? 2 : 1)}: اسم فاضي`); return; }
+      const price = Number((c[iPrice] ?? '').replace(/[^0-9.]/g, '')) || 0;
+      const cost = Number((c[iCost] ?? '').replace(/[^0-9.]/g, '')) || 0;
+      if (!(price > 0)) { errs.push(`سطر ${n + (hasHeader ? 2 : 1)}: سعر البيع صفر أو غير صالح`); return; }
+      rows.push({
+        name, barcode: (c[iBar] ?? '').trim(), category: (c[iCat] ?? '').trim(),
+        price, cost, stock: Number((c[iStock] ?? '').replace(/[^0-9.-]/g, '')) || 0,
+        minStock: Number((c[iMin] ?? '').replace(/[^0-9.-]/g, '')) || 0,
+        unit: (c[iUnit] ?? '').trim() || 'قطعة',
+        priceWholesale: Number((c[iWhole] ?? '').replace(/[^0-9.]/g, '')) || 0,
+        expiry: (c[iExp] ?? '').trim(),
+      });
+    });
+    this.importErrors.set(errs);
+    return rows;
+  });
+  setImportText(v: string) { this.importText.set(v); }
+  closeImport() { this.importOpen.set(false); this.importText.set(''); this.importErrors.set([]); }
+  onImportFile(e: Event) {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => this.importText.set(String(reader.result ?? ''));
+    reader.readAsText(file);
+  }
+  async runImport() {
+    const rows = this.importPreview();
+    if (!rows.length) return;
+    this.busy.set(true);
+    let added = 0, updated = 0;
+    try {
+      const cats = new Map(this.d.categories.items().map((c) => [c.name.trim(), c.id]));
+      for (const r of rows) {
+        let categoryId = '';
+        if (r.category) {
+          if (!cats.has(r.category)) {
+            const id = await this.d.categories.add({ name: r.category });
+            cats.set(r.category, id);
+          }
+          categoryId = cats.get(r.category)!;
+        }
+        const payload: Record<string, unknown> = {
+          name: r.name, barcode: r.barcode, categoryId, unit: r.unit,
+          price: Math.round(r.price * 100) / 100, cost: Math.round(r.cost * 100) / 100,
+          stock: r.stock, minStock: r.minStock, active: true,
+          priceWholesale: r.priceWholesale ? Math.round(r.priceWholesale * 100) / 100 : 0,
+          expiry: r.expiry || '', trackExpiry: !!r.expiry,
+        };
+        const existing = r.barcode ? this.d.products.items().find((p) => p.barcode === r.barcode) : undefined;
+        if (existing) { delete payload['stock']; await this.d.products.update(existing.id, payload, { product: r.name, source: 'استيراد' }); updated++; }
+        else { await this.d.products.add(payload); added++; }
+      }
+      this.ui.toast(`تم الاستيراد: ${num(added)} جديد · ${num(updated)} محدّث`);
+      this.closeImport();
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
+  }
+
   async saveProduct(v: Record<string, any>) {
     this.busy.set(true);
     try {
