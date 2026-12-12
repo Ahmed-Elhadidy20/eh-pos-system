@@ -15,6 +15,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
 @Component({
   selector: 'app-cashier',
   imports: [Modal, AppForm],
+  host: { '(window:keydown)': 'onKey($event)' },
   template: `
     @if (!d.myShift()) {
       <div class="card" style="max-width:480px;margin-inline:auto">
@@ -28,6 +29,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           <div class="toolbar">
             <input #scan class="input grow ltr" style="direction:rtl" placeholder="امسح الباركود أو اكتب اسم المنتج ثم Enter  (مثال: 3*باركود لكمية 3)" [value]="q()"
               (input)="q.set($any($event.target).value)" (keydown.enter)="enter()" autofocus />
+            <button class="btn sm" type="button" (click)="help.set(true)" title="اختصارات لوحة المفاتيح (F1)" aria-label="اختصارات لوحة المفاتيح"><i class="ic ic-key"></i> F1</button>
           </div>
           <div class="row cats">
             <button class="chip-btn" [class.on]="!cat()" (click)="cat.set('')">الكل</button>
@@ -93,7 +95,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
             } @else {
               <label class="cust-lbl">العميل (اختياري)</label>
               <div class="cust-wrap">
-                <input class="input" type="text" autocomplete="off" placeholder="اكتب حرفين من اسم العميل أو رقم هاتفه" [value]="cq()" (input)="onCq($any($event.target).value)" (focus)="cOpen.set(true)" />
+                <input #custInp class="input" type="text" autocomplete="off" placeholder="اكتب حرفين من اسم العميل أو رقم هاتفه (F3)" [value]="cq()" (input)="onCq($any($event.target).value)" (focus)="cOpen.set(true)" />
                 @if (cOpen() && cq().trim().length >= 2) {
                   <div class="cust-list">
                     @for (m of custMatches(); track m.id) {
@@ -173,6 +175,15 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
         <app-form [fields]="ncFields" [value]="{}" submitLabel="تسجيل وربط بالفاتورة" (save)="saveNewCust($event)" (cancel)="newCust.set(false)" />
       </app-modal>
     }
+    @if (help()) {
+      <app-modal title="اختصارات لوحة المفاتيح" width="460px" (closed)="help.set(false)">
+        <p class="muted small" style="margin-bottom:10px">بتشتغل من أي مكان في صفحة الكاشير — حتى وأنت واقف على خانة بحث.</p>
+        <div class="sc-list">
+          @for (s of shortcuts; track s.k) { <div class="sc-row"><kbd>{{ s.k }}</kbd><span>{{ s.l }}</span></div> }
+        </div>
+        <div class="actions"><button class="btn" type="button" (click)="help.set(false)">تم</button></div>
+      </app-modal>
+    }
   `,
   styles: [`
     .pos-split { grid-template-columns: 1fr 400px; }
@@ -205,6 +216,10 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
     .cust-none { padding: 10px 12px; color: var(--muted); font-size: 13px; }
     .cust-new { display: flex; align-items: center; gap: 6px; width: 100%; text-align: start; background: var(--brand-soft); color: var(--brand); border: none; padding: 11px 12px; font-weight: 800; }
     .cust-picked { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--brand-soft); border-radius: 10px; padding: 8px 10px; }
+    .sc-list { display: flex; flex-direction: column; gap: 8px; }
+    .sc-row { display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; }
+    .sc-row span { font-size: 13px; }
+    kbd { min-width: 62px; text-align: center; font-family: inherit; font-weight: 800; font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-bottom-width: 3px; border-radius: 8px; padding: 4px 8px; direction: ltr; }
     @media (max-width: 980px) { .pos-split { grid-template-columns: 1fr; } .cart { position: static; } .tiles { max-height: 44vh; } }
   `],
 })
@@ -239,6 +254,34 @@ export class Cashier {
   onCreditName() { this.pv.update((x) => x + 1); }
   protected cq = signal('');
   protected cOpen = signal(false);
+  private custInp = viewChild<ElementRef<HTMLInputElement>>('custInp');
+  protected help = signal(false);
+  /** اختصارات الكاشير — بتوفر وقت على الكاشير اللي بيشتغل بالكيبورد بس */
+  protected shortcuts = [
+    { k: 'F1', l: 'قائمة الاختصارات دي' },
+    { k: 'F2', l: 'التركيز على خانة الباركود / البحث' },
+    { k: 'F3', l: 'التركيز على خانة العميل' },
+    { k: 'F4', l: 'بدء الدفع (نفس زر دفع)' },
+    { k: 'F8', l: 'تعليق الفاتورة الحالية' },
+    { k: 'F9', l: 'مسح الفاتورة الحالية' },
+    { k: 'Ctrl + Enter', l: 'تأكيد وإصدار الفاتورة (داخل نافذة الدفع)' },
+    { k: 'Esc', l: 'إغلاق النافذة المفتوحة' },
+    { k: 'Enter', l: 'إضافة المنتج للسلة من خانة البحث' },
+  ];
+  /** كل الاختصارات بتشتغل حتى لو المؤشر جوه خانة كتابة (ما عدا Enter العادي). */
+  onKey(e: KeyboardEvent) {
+    const k = e.key;
+    if (k === 'F1') { e.preventDefault(); this.help.update((x) => !x); return; }
+    if (k === 'F2') { e.preventDefault(); const el = this.scan()?.nativeElement; if (el) { el.focus(); el.select(); } return; }
+    if (k === 'F3') { e.preventDefault(); this.custInp()?.nativeElement.focus(); return; }
+    if (k === 'F4') { e.preventDefault(); if (this.lines().length && !this.paying() && !this.approveOpen()) this.startPay(); return; }
+    if (k === 'F8') { e.preventDefault(); if (this.lines().length && !this.paying()) this.hold(); return; }
+    if (k === 'F9') { e.preventDefault(); if (this.lines().length && !this.paying()) void this.clear(); return; }
+    if (k === 'Enter' && (e.ctrlKey || e.metaKey) && this.paying()) {
+      e.preventDefault();
+      if (!this.payError() && !this.busy()) void this.finish();
+    }
+  }
   protected newCust = signal(false);
   protected ncFields: Field[] = [
     { key: 'name', label: 'اسم العميل', required: true, minLen: 2, full: true },
