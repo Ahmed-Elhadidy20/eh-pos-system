@@ -1,6 +1,7 @@
 import { Component, Injectable, computed, inject, input, linkedSignal, output, signal, HostListener } from '@angular/core';
 import { AppInfo, OrgName, exportCsvFile, exportPdf, exportXlsx, XDoc } from './export';
 import { icoClass } from './icons';
+import { num } from './fmt';
 
 /* ---------- toasts + confirm ---------- */
 /** رسائل خطأ عربية مفهومة بدل نص Firebase الإنجليزي. */
@@ -210,7 +211,7 @@ export interface RowAction<T = any> {
     <div class="toolbar tbl-bar no-print">
       @if (searchable()) { <input class="input grow" type="search" [placeholder]="placeholder()" [value]="q()" (input)="q.set($any($event.target).value); page.set(0)" /> }
       <ng-content select="[bar]" />
-      <span class="muted small">{{ filtered().length }} سجل</span>
+      <span class="muted small">{{ num(filtered().length) }} سجل</span>
       @if (csv()) {
         <button class="btn sm" [disabled]="busy()" (click)="doExport('xlsx')"><i class="ic ic-download"></i> Excel</button>
         <button class="btn sm" [disabled]="busy()" (click)="doExport('pdf')"><i class="ic ic-file"></i> PDF</button>
@@ -251,7 +252,7 @@ export interface RowAction<T = any> {
     @if (pages() > 1) {
       <div class="pager no-print">
         <button class="btn sm" [disabled]="page() === 0" (click)="page.set(page() - 1)">السابق</button>
-        <span class="muted small">صفحة {{ page() + 1 }} من {{ pages() }}</span>
+        <span class="muted small">صفحة {{ num(page() + 1) }} من {{ num(pages()) }}</span>
         <button class="btn sm" [disabled]="page() >= pages() - 1" (click)="page.set(page() + 1)">التالي</button>
       </div>
     }
@@ -260,6 +261,7 @@ export interface RowAction<T = any> {
 export class AppTable {
   private ui = inject(Ui);
   protected icoClass = icoClass;
+  protected num = num;
   rows = input.required<any[]>();
   cols = input.required<Col[]>();
   actions = input<RowAction[]>([]);
