@@ -4,8 +4,9 @@ import { money, num, round2, sumBy } from '../core/fmt';
 import { Data, type Customer, type Product, type SaleItem } from '../data';
 import { printReceipt, printThermal, thermalPayload } from '../receipt';
 import { Auth } from '../core/auth';
+import { expiryState } from './products';
 
-interface Line { productId: string; name: string; price: number; cost: number; qty: number; stock: number; unit: string }
+interface Line { productId: string; name: string; price: number; listPrice: number; disc: number; cost: number; qty: number; stock: number; unit: string; expiry?: string }
 interface Held { id: number; at: string; lines: Line[]; discount: number; customerId: string }
 const HELD_KEY = 'possys.held';
 /** تطبيع اسم العميل للمقارنة: توحيد المسافات وحالة الحروف */
@@ -47,12 +48,13 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           <div class="cart-lines">
             @for (l of lines(); track l.productId) {
               <div class="cl">
-                <div class="cl-n"><div class="bold">{{ l.name }}</div><div class="muted small">{{ money(l.price) }} × {{ num(l.qty) }}</div></div>
+                <div class="cl-n"><div class="bold">{{ l.name }}</div><div class="muted small">{{ money(l.listPrice) }} × {{ num(l.qty) }}@if (l.disc > 0) { · خصم {{ num(l.disc) }}٪ }</div></div>
                 <div class="qty">
                   <button (click)="chg(l, -1, qi)">−</button>
                   <input #qi type="number" [attr.value]="l.qty" min="0" step="any" (input)="onQtyInput(l, qi)" />
                   <button (click)="chg(l, 1, qi)">+</button>
                 </div>
+                <div class="ldisc"><input type="number" min="0" max="100" step="1" [value]="l.disc || ''" placeholder="0" (input)="setLineDisc(l, $any($event.target).value)" /><span>٪</span></div>
                 <div class="cl-t bold">{{ money(l.price * l.qty) }}</div>
                 <button class="x" (click)="remove(l)" aria-label="حذف"><i class="ic ic-x"></i></button>
               </div>
@@ -60,7 +62,21 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           </div>
           <div class="sum">
             <div class="row"><span class="sp">المجموع</span><b>{{ money(subtotal()) }}</b></div>
-            <div class="row"><span class="sp">خصم (ج.م)</span><input class="input" style="width:110px" type="number" min="0" [value]="effDiscount()" (input)="setDiscount($any($event.target).value)" /></div>
+            <div class="row">
+              <span class="sp">خصم</span>
+              <div class="row" style="gap:4px">
+                <button class="btn sm" [class.primary]="discKind() === 'amount'" type="button" (click)="discKind.set('amount')">ج.م</button>
+                <button class="btn sm" [class.primary]="discKind() === 'percent'" type="button" (click)="discKind.set('percent')">٪</button>
+                <input class="input" style="width:96px" type="number" min="0" [value]="discount()" (input)="setDiscount($any($event.target).value)" />
+              </div>
+            </div>
+            @if (effDiscount() > 0) {
+              <div class="row muted small"><span class="sp">الخصم المحتسب</span><b>{{ money(effDiscount()) }} · {{ num(discountPct()) }}٪</b></div>
+            }
+            @if (needsApproval()) {
+              <div class="warn-box small">الخصم {{ num(discountPct()) }}٪ أكبر من الحد المسموح ({{ num(maxDiscountPct()) }}٪) — محتاج موافقة المدير قبل إصدار الفاتورة.</div>
+            }
+            @if (approvedBy()) { <div class="hint-box small">الخصم معتمد من: {{ approvedBy() }}</div> }
             @if (taxRate() > 0) { <div class="row"><span class="sp">ضريبة {{ taxRate() }}٪</span><b>{{ money(tax()) }}</b></div> }
             <div class="row total"><span class="sp">الإجمالي</span><b>{{ money(total()) }}</b></div>
           </div>
@@ -94,7 +110,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           </div>
           }
           <div class="row" style="gap:8px">
-            <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="pay()"><i class="ic ic-card"></i> دفع</button>
+            <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="startPay()"><i class="ic ic-card"></i> دفع</button>
             <button class="btn" [disabled]="!lines().length" (click)="hold()"><i class="ic ic-clock"></i> تعليق</button>
             <button class="btn danger" [disabled]="!lines().length" (click)="clear()"><i class="ic ic-trash"></i></button>
           </div>
@@ -146,6 +162,12 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
         <div class="actions"><button class="btn success" [disabled]="!!payError() || busy()" (click)="finish()">{{ busy() ? 'جارٍ الحفظ…' : 'تأكيد وإصدار الفاتورة' }}</button><button class="btn" (click)="paying.set(false)">رجوع</button></div>
       </app-modal>
     }
+    @if (approveOpen()) {
+      <app-modal title="موافقة المدير على الخصم" width="440px" (closed)="approveOpen.set(false)">
+        <p class="muted small" style="margin-bottom:10px">الخصم المطلوب {{ num(discountPct()) }}٪ والحد المسموح {{ num(maxDiscountPct()) }}٪. المدير يدخل بياناته للموافقة.</p>
+        <app-form [fields]="approveFields" submitLabel="موافقة وإتمام" [busy]="busy()" (save)="approve($event)" (cancel)="approveOpen.set(false)" />
+      </app-modal>
+    }
     @if (newCust()) {
       <app-modal title="عميل جديد" width="440px" (closed)="newCust.set(false)">
         <app-form [fields]="ncFields" [value]="{}" submitLabel="تسجيل وربط بالفاتورة" (save)="saveNewCust($event)" (cancel)="newCust.set(false)" />
@@ -168,6 +190,8 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
     .cl { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
     .qty { display: flex; align-items: center; gap: 2px; } .qty button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); font-weight: 800; }
     .qty input { width: 52px; text-align: center; border: 1px solid var(--border); border-radius: 8px; height: 28px; background: var(--surface); }
+    .ldisc { display: flex; align-items: center; gap: 2px; font-size: 11px; color: var(--muted); }
+    .ldisc input { width: 44px; text-align: center; border: 1px solid var(--border); border-radius: 8px; height: 26px; background: var(--surface); }
     .x { background: none; border: none; color: var(--danger); font-weight: 800; }
     .sum { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--border); padding-top: 10px; }
     .total { font-size: 20px; font-weight: 800; color: var(--brand); }
@@ -196,6 +220,16 @@ export class Cashier {
   protected cat = signal('');
   protected lines = signal<Line[]>([]);
   protected discount = signal(0);
+  protected discKind = signal<'amount' | 'percent'>('amount');
+  protected approvedBy = signal('');
+  protected approveOpen = signal(false);
+  protected approveFields: Field[] = [
+    { key: 'user', label: 'اسم مستخدم المدير', required: true, full: true },
+    { key: 'pass', label: 'كلمة المرور', type: 'password', required: true, full: true },
+  ];
+  protected maxDiscountPct = computed(() => Number(this.d.meta.get('maxDiscountPercent') ?? 10));
+  protected discountPct = computed(() => (this.subtotal() > 0 ? round2((this.effDiscount() / this.subtotal()) * 100) : 0));
+  protected needsApproval = computed(() => this.discountPct() > this.maxDiscountPct() && !this.auth.can('discounts.override') && !this.approvedBy());
   protected paying = signal(false);
   protected busy = signal(false);
   protected custId = signal('');
@@ -250,7 +284,11 @@ export class Cashier {
   });
   protected subtotal = computed(() => round2(sumBy(this.lines(), (l) => l.price * l.qty)));
   /** الخصم الفعلي: لا يزيد أبداً عن المجموع، ولو السلة فاضية يرجع صفر تلقائياً. */
-  protected effDiscount = computed(() => (this.lines().length ? round2(Math.min(this.discount(), this.subtotal())) : 0));
+  protected effDiscount = computed(() => {
+    if (!this.lines().length) return 0;
+    const v = Math.max(0, this.discount());
+    return this.discKind() === 'percent' ? round2((this.subtotal() * Math.min(100, v)) / 100) : round2(Math.min(v, this.subtotal()));
+  });
   protected tax = computed(() => round2(Math.max(0, this.subtotal() - this.effDiscount()) * this.taxRate() / 100));
   protected total = computed(() => round2(Math.max(0, this.subtotal() - this.effDiscount()) + this.tax()));
   protected paidSum = computed(() => (this.pv(), round2(this.p.cash + this.p.card + this.p.wallet + this.p.credit)));
@@ -278,6 +316,13 @@ export class Cashier {
   async open(v: Record<string, any>) { try { await this.d.openShift(v['cash']); this.ui.toast('تم فتح الوردية'); } catch (e) { this.ui.error(e); } }
 
   add(p: Product, qty: number) {
+    const exp = expiryState(p, Number(this.d.meta.get('expiryWarnDays') ?? 7));
+    if (exp === 'expired') {
+      if (this.d.meta.get('blockExpired') !== false) return this.ui.toast(`«${p.name}» منتهي الصلاحية (${p.expiry}) — البيع ممنوع`, 'err');
+      this.ui.toast(`تحذير: «${p.name}» منتهي الصلاحية`, 'err');
+    } else if (exp === 'soon') {
+      this.ui.toast(`«${p.name}» قرب ينتهي (${p.expiry})`);
+    }
     if (!this.allowNeg()) {
       const have = this.lines().find((l) => l.productId === p.id)?.qty ?? 0;
       if (have + qty > p.stock) return this.ui.toast(`المتاح من ${p.name}: ${num(p.stock)}`, 'err');
@@ -285,7 +330,7 @@ export class Cashier {
     this.lines.update((ls) => {
       const i = ls.findIndex((l) => l.productId === p.id);
       if (i >= 0) { const c = [...ls]; c[i] = { ...c[i], qty: round2(c[i].qty + qty) }; return c; }
-      return [...ls, { productId: p.id, name: p.name, price: p.price, cost: p.cost, qty, stock: p.stock, unit: p.unit }];
+      return [...ls, { productId: p.id, name: p.name, price: p.price, listPrice: p.price, disc: 0, cost: p.cost, qty, stock: p.stock, unit: p.unit, expiry: p.expiry }];
     });
   }
   enter() {
@@ -322,9 +367,14 @@ export class Cashier {
     if (!this.allowNeg() && q > l.stock) { this.ui.toast(`المتاح ${num(l.stock)} فقط`, 'err'); return; }
     this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: q } : x)));
   }  remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); if (!this.lines().length) this.discount.set(0); }
-  setDiscount(v: string) { this.discount.set(Math.min(this.subtotal(), Math.max(0, Number(v) || 0))); }
+  /** خصم لكل صنف بالنسبة المئوية: بيعدّل سعر البيع في السطر نفسه */
+  setLineDisc(l: Line, v: string) {
+    const d = Math.min(100, Math.max(0, Number(v) || 0));
+    this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, disc: d, price: round2(x.listPrice * (1 - d / 100)) } : x)));
+  }
+  setDiscount(v: string) { this.discount.set(Math.max(0, Number(v) || 0)); }
   async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
-  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
+  private reset() { this.lines.set([]); this.discount.set(0); this.discKind.set('amount'); this.approvedBy.set(''); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
 
   hold() {
     const h: Held = { id: Date.now(), at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), lines: this.lines(), discount: this.discount(), customerId: this.custId() };
@@ -337,6 +387,22 @@ export class Cashier {
   }
   setAuto(v: boolean) { this.autoPrint.set(v); localStorage.setItem('possys.autoprint', v ? '1' : '0'); }
 
+  /** لو الخصم عدّى الحد المسموح، بنطلب موافقة مدير قبل فتح نافذة الدفع. */
+  startPay() {
+    if (this.needsApproval()) { this.approveOpen.set(true); return; }
+    this.pay();
+  }
+  async approve(v: Record<string, any>) {
+    this.busy.set(true);
+    try {
+      const name = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
+      this.approvedBy.set(name);
+      this.approveOpen.set(false);
+      this.ui.toast('تم اعتماد الخصم بواسطة ' + name);
+      this.pay();
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
+  }
   pay() { this.p = { cash: this.total(), card: 0, wallet: 0, credit: 0 }; this.pv.update((x) => x + 1); this.paying.set(true); }
   setP(k: 'cash' | 'card' | 'wallet' | 'credit', v: string) { this.p[k] = Math.max(0, Number(v) || 0); this.pv.update((x) => x + 1); }
   fill(k: 'cash' | 'card' | 'wallet' | 'credit') { this.p = { cash: 0, card: 0, wallet: 0, credit: 0, [k]: this.total() } as typeof this.p; this.pv.update((x) => x + 1); }
@@ -361,7 +427,7 @@ export class Cashier {
           }
         }
       }
-      const r = await this.d.completeSale({ items, discount: this.effDiscount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
+      const r = await this.d.completeSale({ items, discount: this.effDiscount(), discountKind: this.discKind(), discountInput: this.discount(), discountApprovedBy: this.approvedBy(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
       this.paying.set(false);
       this.ui.toast(`تم إصدار الفاتورة #${num(r.no)}`);
       if (this.autoPrint()) {
