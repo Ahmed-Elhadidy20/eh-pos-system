@@ -43,6 +43,12 @@ export const homeGuard: CanActivateFn = async () => {
           <app-form [fields]="[fields[0]]" submitLabel="إرسال الرابط" [cancelable]="false" [busy]="busy()" (save)="reset($event)" />
           <button class="link" (click)="mode.set('login')">العودة لتسجيل الدخول</button>
         }
+        @if (mode() === 'login') {
+          <div class="demo-login">
+            <div class="small muted">للتجربة السريعة من غير حساب: ادخل كزائر (ديمو) — بيشوف المنتجات والكاشير فقط، من غير أرباح ولا تقارير ولا ديون.</div>
+            <button class="btn block" [disabled]="busy()" (click)="demoLogin()"><i class="ic ic-user"></i> دخول سريع كزائر (ديمو)</button>
+          </div>
+        }
         @if (msg()) { <p class="notice" [class.err]="isErr()">{{ msg() }}</p> }
       </div>
     </div>
@@ -62,6 +68,13 @@ export class LoginPage {
   async login(v: Record<string, any>) {
     this.busy.set(true); this.msg.set('');
     try { await this.auth.login(v['email'], v['password']); await this.router.navigateByUrl('/'); }
+    catch (e) { this.msg.set(authMessage(e)); this.isErr.set(true); }
+    this.busy.set(false);
+  }
+  /** دخول سريع بحساب الزائر (ديمو) — حساب عرض بصلاحيات محدودة ومفيهوش أي بيانات حساسة. */
+  async demoLogin() {
+    this.busy.set(true); this.msg.set('');
+    try { await this.auth.login('demo', 'Demo2026!'); await this.router.navigateByUrl('/'); }
     catch (e) { this.msg.set(authMessage(e)); this.isErr.set(true); }
     this.busy.set(false);
   }
