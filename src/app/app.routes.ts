@@ -1,7 +1,14 @@
 import { Routes } from '@angular/router';
 import { Denied, homeGuard, permGuard } from './core/shell';
 
-const lazy = <T>(loader: () => Promise<T>) => loader;
+/** تحميل كسول مع محاولة تانية: لو الشبكة قطعت أول مرة الصفحة ما تعلّقش، بنعيد المحاولة بعد لحظة. */
+const lazy = <T>(loader: () => Promise<T>) => async () => {
+  try { return await loader(); }
+  catch (e) {
+    await new Promise((r) => setTimeout(r, 700));
+    return await loader();
+  }
+};
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
   { path: 'home', loadComponent: lazy(() => import('./pages/home').then((m) => m.Home)) },
