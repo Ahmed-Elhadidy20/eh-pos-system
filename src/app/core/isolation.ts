@@ -13,14 +13,17 @@ export const STORE_ID = 'main';
 /** بيعمل مستند المتجر بخريطة الأعضاء، وبيحط storeId على مستند المستخدم وكل المستندات القديمة. */
 export async function setupStore(storeName: string, uid: string, userName: string) {
   const storeRef = doc(db, `${PREFIX}_stores`, STORE_ID);
-  await setDoc(storeRef, {
-    name: storeName || 'المتجر',
-    members: { [uid]: 'admin' },
-    ownerId: uid,
-    ownerName: userName,
-    at: new Date().toISOString(),
-  }, { merge: true });
-  await setDoc(doc(db, `${PREFIX}_users`, uid), { storeId: STORE_ID }, { merge: true });
+  let storeDoc = true;
+  try {
+    await setDoc(storeRef, {
+      name: storeName || 'المتجر',
+      members: { [uid]: 'admin' },
+      ownerId: uid,
+      ownerName: userName,
+      at: new Date().toISOString(),
+    }, { merge: true });
+    await setDoc(doc(db, `${PREFIX}_users`, uid), { storeId: STORE_ID }, { merge: true });
+  } catch { storeDoc = false; }
   currentStore.id = STORE_ID;
   const stamped: Record<string, number> = {};
   const failed: string[] = [];
@@ -40,5 +43,5 @@ export async function setupStore(storeName: string, uid: string, userName: strin
       failed.push(name);
     }
   }
-  return { storeId: STORE_ID, stamped, failed };
+  return { storeId: STORE_ID, stamped, failed, storeDoc };
 }
