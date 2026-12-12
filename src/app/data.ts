@@ -3,7 +3,7 @@ import { addDoc, collection, increment, writeBatch, doc, runTransaction } from '
 import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
-import { Coll, type Base } from './core/store';
+import { Coll, audit, type Base } from './core/store';
 import { dayKey, round2, sumBy } from './core/fmt';
 
 export interface Category extends Base { name: string }
@@ -103,11 +103,13 @@ export class Data {
   async openShift(openingCash: number) {
     const no = await this.meta.next('shift');
     const m = this.me();
-    await this.shifts.add({ no, status: 'open', openedAt: new Date().toISOString(), openedBy: m.id, openedByName: m.name, openingCash });
+    const id = await this.shifts.add({ no, status: 'open', openedAt: new Date().toISOString(), openedBy: m.id, openedByName: m.name, openingCash });
+    audit('open', 'possys_shifts', id, { no, openingCash });
   }
   async closeShift(s: Shift, counted: number, notes: string) {
     const expected = this.expectedCash(s);
     await this.shifts.update(s.id, { status: 'closed', closedAt: new Date().toISOString(), countedCash: counted, expectedCash: expected, diff: round2(counted - expected), notes });
+    audit('close', 'possys_shifts', s.id, { no: s.no, expected, counted, diff: round2(counted - expected) });
   }
   async cashMove(shiftId: string, type: 'in' | 'out', amount: number, reason: string) {
     await this.cashMoves.add({ shiftId, type, amount, reason, ...this.stamp(), byName: this.me().name });
@@ -160,7 +162,15 @@ export class Data {
       if (d.customer && d.credit > 0) tx.update(this.ref('customers', d.customer.id), { balance: increment(d.credit), updatedAt: st.at, lastMovementId: id, lastMovementKind: 'sale' });
       return n;
     });
-    void addDoc(collection(db, 'possys_audit'), { at: st.at, byId: m.id, byName: m.name, action: 'create', entity: 'possys_sales', entityId: id, details: { no, total, items: d.items.length } }).catch(() => undefined);
+    audit('create', 'possys_sales', id, {
+      no, total, items: d.items.length,
+      discount: d.discount,
+      discountKind: d.discountKind ?? 'amount',
+      discountInput: d.discountInput ?? d.discount,
+      discountApprovedBy: d.discountApprovedBy || undefined,
+      customer: d.customer?.name || undefined,
+      cash: d.cash, card: d.card, wallet: d.wallet ?? 0, credit: d.credit,
+    });
     return { id, no, total };
   }
 
@@ -187,6 +197,7 @@ export class Data {
     b.update(this.ref('sales', sale.id), upd);
     if (method === 'credit' && sale.customerId) b.update(this.ref('customers', sale.customerId), { balance: increment(-total), updatedAt: st.at, lastMovementId: rid, lastMovementKind: 'return' });
     await b.commit();
+    audit('return', 'possys_returns', rid, { no, saleNo: sale.no, total, method, items: items.map((i) => `${i.name} x${i.qty} @${i.price}`).join(' · ') });
     return { no, total };
   }
 
@@ -221,10 +232,15 @@ export class Data {
 
   async addExpense(d: { date: string; category: string; amount: number; note: string; method: 'cash' | 'bank' | 'wallet' }) {
     const st = this.stamp(), m = this.me();
-    await this.expenses.add({ date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method, paidBy: m.name });
+    const id = await this.expenses.add({ date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method, paidBy: m.name });
+    audit('create', 'possys_expenses', id, { category: d.category, amount: round2(d.amount), method: d.method });
     return st;
   }
-  async removeExpense(id: string) { await this.expenses.remove(id); }
+  async removeExpense(id: string) {
+    const e = this.expenses.get(id);
+    await this.expenses.remove(id);
+    audit('delete', 'possys_expenses', id, { category: e?.category, amount: e?.amount });
+  }
 
   async collectFromCustomer(c: Customer, amount: number, method: 'cash' | 'card', note: string) {
     const shift = this.myShift();
@@ -235,6 +251,7 @@ export class Data {
     b.set(this.ref('cust_payments', pid), { customerId: c.id, customerName: c.name, amount, method, shiftId: shift?.id ?? '', ...st, note, createdAt: st.at, createdBy: m.id });
     b.update(this.ref('customers', c.id), { balance: increment(-amount), updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'payment' });
     await b.commit();
+    audit('collect', 'possys_cust_payments', pid, { customer: c.name, amount, method });
   }
   async payToSupplier(s: Supplier, amount: number, note: string) {
     const st = this.stamp(), m = this.me();
