@@ -103,7 +103,8 @@ export class Landing {
   /** رقم التواصل المعروض على صفحة البيع (مختلف عن رقم المتجر اللي في الفواتير). */
   protected phone = computed(() => String(this.meta.get('landingPhone') ?? '01000412617'));
   protected waGeneral = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B9%D8%B1%D9%81%20%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%88%D8%A7%D9%84%D9%85%D8%AE%D8%B2%D9%88%D9%86%20%D9%88%D8%A3%D8%AC%D8%B1%D9%91%D8%A8%20%D8%A7%D9%84%D8%AF%D9%8A%D9%85%D9%88.';
-  protected address = computed(() => String(this.meta.get('address') ?? ''));
+  /** عنوان صفحة البيع — منفصل عن عنوان المتجر اللي بيطبع على الفواتير. */
+  protected address = computed(() => String(this.meta.get('landingAddress') ?? 'بلقاس، الدقهلية'));
 
   protected features = [
     { i: '🛒', t: 'كاشير سريع', d: 'مسح باركود أو بحث بالاسم، خصم بالنسبة أو المبلغ، وتعليق فاتورة واستكمالها.' },
