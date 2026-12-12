@@ -150,13 +150,15 @@
                 "updatedAt"
               ]
             }
-          ]
+          ],
+          "restoreable": true
         },
         "returns": {
           "view": "sales.view",
           "create": "returns.create",
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "purchases": {
           "view": "purchases.view",
@@ -173,7 +175,8 @@
             "purchases.edit"
           ],
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "shifts": {
           "view": "shifts.manage",
@@ -185,25 +188,29 @@
           "view": "shifts.manage",
           "create": "cash.move",
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "cust_payments": {
           "view": "customers.view",
           "create": "customers.pay",
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "balance_moves": {
           "view": "customers.view",
           "create": "@admin",
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "supp_payments": {
           "view": "purchases.view",
           "create": "purchases.edit",
           "update": "none",
-          "delete": "none"
+          "delete": "none",
+          "restoreable": true
         },
         "expenses": {
           "view": "expenses.manage",
