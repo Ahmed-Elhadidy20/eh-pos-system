@@ -1,4 +1,7 @@
 import { esc } from './fmt';
+import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { db } from './firebase';
+import { PREFIX } from '../meta';
 // مكتبات التصدير تُحمَّل عند الطلب فقط (import ديناميكي) حتى لا تثقل تحميل التطبيق على الهاتف.
 let xlsxLib: any = null;
 async function loadXlsx() { return (xlsxLib ??= await import('xlsx')); }
@@ -153,4 +156,71 @@ export async function exportPdf(doc: XDoc) {
   }
   host.remove();
   pdf.save(`${doc.fileName}.pdf`);
+}
+
+
+/**
+ * نسخ احتياطي واسترجاع لكل بيانات النظام.
+ * البيانات كلها في Firebase Firestore (سحابة جوجل) — مفيش ملف محلي هو المصدر.
+ * النسخة الاحتياطية ملف JSON واحد فيه كل المجموعات، وينفع يترجع منه على نفس الحساب.
+ */
+export const BACKUP_COLLECTIONS = [
+  'categories', 'products', 'customers', 'suppliers', 'sales', 'returns', 'purchases',
+  'stock_moves', 'shifts', 'cash_moves', 'cust_payments', 'supp_payments', 'balance_moves',
+  'roles', 'users', 'meta', 'audit',
+];
+
+export interface BackupFile {
+  app: string;
+  version: number;
+  at: string;
+  collections: Record<string, { id: string; data: Record<string, unknown> }[]>;
+}
+
+export async function backupAll(onProgress?: (done: number, total: number, name: string) => void): Promise<BackupFile> {
+  const collections: BackupFile['collections'] = {};
+  let done = 0;
+  for (const name of BACKUP_COLLECTIONS) {
+    const snap = await getDocs(collection(db, `${PREFIX}_${name}`));
+    collections[name] = snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
+    onProgress?.(++done, BACKUP_COLLECTIONS.length, name);
+  }
+  return { app: PREFIX, version: 1, at: new Date().toISOString(), collections };
+}
+
+export function backupCounts(f: BackupFile): { name: string; count: number }[] {
+  return Object.entries(f.collections).map(([name, rows]) => ({ name, count: rows.length }));
+}
+
+/** استرجاع: بيكتب المستندات اللي في الملف فوق اللي موجود بنفس الرقم، ومش بيمسح أي حاجة تانية. */
+export async function restoreAll(f: BackupFile, onProgress?: (done: number, total: number, name: string) => void) {
+  if (!f || !f.collections || typeof f.collections !== 'object') throw new Error('الملف ليس نسخة احتياطية صالحة');
+  const names = Object.keys(f.collections);
+  let done = 0, written = 0;
+  for (const name of names) {
+    const rows = f.collections[name] ?? [];
+    for (let i = 0; i < rows.length; i += 400) {
+      const b = writeBatch(db);
+      for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
+      await b.commit();
+      written += Math.min(400, rows.length - i);
+    }
+    onProgress?.(++done, names.length, name);
+  }
+  return { collections: names.length, written };
+}
+
+export function downloadText(name: string, text: string, type = 'application/json') {
+  const blob = new Blob([text], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+export function stampName(prefix: string, ext: string) {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${prefix}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
 }
