@@ -14,9 +14,10 @@ import { printReceipt, printReturn, printThermal, thermalPayload } from '../rece
       <div class="toolbar" style="margin:10px 0">
         <label class="small muted">من</label><input class="input" style="width:160px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
         <label class="small muted">إلى</label><input class="input" style="width:160px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
-        <span class="chip">{{ num(rows().length) }} فاتورة · {{ money(total()) }}</span>
+        <input class="input" style="max-width:260px" type="search" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [value]="q()" (input)="q.set($any($event.target).value)" />
+        <span class="chip">{{ num(shown().length) }} فاتورة · {{ money(total()) }}</span>
       </div>
-      <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="sales" [title]="'المبيعات'" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [searchKeys]="key" [clickable]="true" (rowClick)="view.set($event)" />
+      <app-table [rows]="shown()" [cols]="cols" [actions]="acts()" csv="sales" [title]="'المبيعات'" [searchable]="false" [clickable]="true" (rowClick)="view.set($event)" />
     </div>
 
     @if (view(); as s) {
@@ -76,8 +77,15 @@ export class Sales {
   protected view = signal<Sale | null>(null);
   protected ret = signal<{ sale: Sale; lines: { item: Sale['items'][number]; max: number; qty: number }[]; method: 'cash' | 'credit' } | null>(null);
   protected busy = signal(false);
+  protected q = signal('');
   protected rows = computed(() => this.d.sales.items().filter((s) => s.date >= this.from() && s.date <= this.to()).sort((a, b) => b.no - a.no));
-  protected total = computed(() => sumBy(this.rows(), (s) => s.total - (s.returnedTotal ?? 0)));
+  /** نفس الفلتر اللي بيظهر في الجدول — عشان الإجمالي فوق يتغير مع البحث */
+  protected shown = computed(() => {
+    const q = this.q().trim().toLowerCase();
+    if (!q) return this.rows();
+    return this.rows().filter((s) => this.key(s).toLowerCase().includes(q));
+  });
+  protected total = computed(() => sumBy(this.shown(), (s) => s.total - (s.returnedTotal ?? 0)));
   protected key = (s: Sale) => `${s.no} ${s.cashierName} ${s.customerName}`;
   protected cols: Col<Sale>[] = [
     { label: 'رقم', val: (s) => num(s.no), raw: (s) => s.no },
