@@ -162,13 +162,12 @@ export class Products {
       if (cur['id']) {
         delete data['stock'];
         const before = this.d.products.get(cur['id']);
-        await this.d.products.update(cur['id'], data);
         const changes: Record<string, unknown> = {};
         if (before && Number(before.price) !== Number(data['price'])) changes['سعر البيع'] = `${before.price} → ${data['price']}`;
         if (before && Number(before.cost) !== Number(data['cost'])) changes['التكلفة'] = `${before.cost} → ${data['cost']}`;
         if (before && (before.priceWholesale ?? 0) !== (data['priceWholesale'] ?? 0)) changes['سعر الجملة'] = `${before.priceWholesale ?? 0} → ${data['priceWholesale'] ?? 0}`;
         if (before && (before.expiry ?? '') !== (data['expiry'] ?? '')) changes['الصلاحية'] = `${before.expiry ?? '—'} → ${data['expiry'] ?? '—'}`;
-        if (Object.keys(changes).length) audit('update', 'possys_products', cur['id'], { product: before?.name, ...changes });
+        await this.d.products.update(cur['id'], data, Object.keys(changes).length ? { product: before?.name, ...changes } : {});
       }
       else {
         if (!data['barcode']) data['barcode'] = '2' + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 900) + 100);
