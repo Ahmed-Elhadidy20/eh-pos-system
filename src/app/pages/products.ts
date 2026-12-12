@@ -135,6 +135,12 @@ export class Products {
   }
   label(p: Product) {
     if (!p.barcode) return this.ui.toast('المنتج بلا باركود', 'err');
-    printDoc('ملصق ' + p.name, `<div class="c" style="width:60mm;padding:4mm"><div class="b">${esc(p.name)}</div>${code128Svg(p.barcode, 50)}<div>${esc(p.barcode)}</div><div class="b">${money(p.price)}</div></div>`, '80mm');
+    const body = `<div style="width:56mm;height:36mm;padding:2mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:hidden;border:1px dashed #bbb;border-radius:2mm">
+      <div style="width:100%;font-size:10px;font-weight:700;line-height:1.25;text-align:center;max-height:26px;overflow:hidden">${esc(p.name)}</div>
+      <div style="width:50mm;text-align:center">${code128Svg(p.barcode, 40)}</div>
+      <div style="font-size:9px;letter-spacing:1px;direction:ltr">${esc(p.barcode)}</div>
+      <div style="font-size:13px;font-weight:800">${money(p.price)}</div>
+    </div>`;
+    printDoc('ملصق ' + p.name, body, '80mm');
   }
 }
