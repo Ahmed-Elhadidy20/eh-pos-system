@@ -204,6 +204,12 @@
           "create": "purchases.edit",
           "update": "none",
           "delete": "none"
+        },
+        "expenses": {
+          "view": "expenses.manage",
+          "create": "expenses.manage",
+          "update": "expenses.manage",
+          "delete": "expenses.manage"
         }
       }
     },
