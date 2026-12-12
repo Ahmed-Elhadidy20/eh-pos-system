@@ -4,8 +4,8 @@ import { Meta } from '../core/meta-store';
 import { printThermal } from '../receipt';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
-import { clearDemo, demoCount, demoTotal, resetDemo, seedDemo } from '../seed';
 import { shrinkImage } from '../core/img';
+import { backupAll, backupCounts, downloadText, restoreAll, stampName, type BackupFile } from '../core/export';
 
 @Component({
   selector: 'app-settings',
@@ -33,25 +33,29 @@ import { shrinkImage } from '../core/img';
       </div>
     </div>
     <div class="card" style="max-width:720px;margin-top:16px">
-      <h3><i class="ic ic-flask"></i> بيانات تجريبية</h3>
-      <p class="muted">
-        بيانات وهمية (أصناف، عملاء، موردون، فواتير وورديات) لعرض النظام على العميل.
-        كل سجل يحمل علامة «تجريبي»، والحذف يمسح هذه السجلات فقط ولا يقترب من أي بيانات حقيقية.
+      <h3><i class="ic ic-download"></i> نسخ احتياطي واسترجاع</h3>
+      <p class="muted small">
+        كل البيانات محفوظة في قاعدة بيانات سحابية (Firebase Firestore — Google) وليست على جهاز الكاشير.
+        النسخة الاحتياطية ملف JSON واحد فيه كل السجلات، ينفع يتحفظ على فلاشة أو جوجل درايف.
       </p>
-      <p>
-        الحالة:
-        @if (count() > 0) {
-          <b>البيانات التجريبية محمّلة ({{ count() }} صنف · {{ total() }} سجل)</b>
-        } @else {
-          <b>لا توجد بيانات تجريبية</b>
-        }
-      </p>
-      @if (prog(); as p) { <div class="hint-box" style="margin-bottom:10px">جارٍ المسح… {{ p.done }} من {{ p.total }}</div> }
       <div class="row" style="gap:8px;flex-wrap:wrap">
-        <button class="btn primary" [disabled]="busy()" (click)="reset()"><i class="ic ic-refresh"></i> إعادة ضبط الديمو</button>
-        <button class="btn" [disabled]="busy() || count() > 0" (click)="seed()">تحميل بيانات تجريبية</button>
-        <button class="btn danger" [disabled]="busy() || total() === 0" (click)="clear()">مسح البيانات التجريبية</button>
+        <button class="btn primary" [disabled]="busy()" (click)="backup()"><i class="ic ic-download"></i> تنزيل نسخة احتياطية</button>
+        <label class="btn" style="cursor:pointer" [class.disabled]="busy()">استرجاع من ملف<input type="file" accept="application/json,.json" style="display:none" (change)="pickRestore($event)" /></label>
       </div>
+      @if (prog(); as p) { <div class="hint-box" style="margin-top:10px">{{ p.name }} — {{ p.done }} من {{ p.total }}</div> }
+      <p class="muted small" style="margin-top:10px">
+        الاسترجاع بيكتب سجلات الملف فوق السجلات اللي بنفس الرقم، ومش بيمسح أي بيانات تانية.
+      </p>
+    </div>
+
+    <div class="card" style="max-width:720px;margin-top:16px">
+      <h3><i class="ic ic-info"></i> بياناتي فين وبتشتغل إزاي</h3>
+      <ul class="muted small" style="line-height:1.9;padding-inline-start:18px;margin:0">
+        <li><b>مكان البيانات:</b> سحابة Google (Firebase) — مش على جهاز الكاشير، فلو الجهاز اتكسر البيانات بتفضل موجودة.</li>
+        <li><b>المزامنة:</b> كل الأجهزة اللي داخلة بنفس الحساب بتشوف نفس البيانات لحظياً، وأي بيعة على الكاشير بتظهر عند المدير في نفس اللحظة.</li>
+        <li><b>من غير نت:</b> الشاشات اللي اتفتحت بتفضل تعرض آخر بيانات محمّلة، والبيع بيكمل ويتحفظ على الجهاز ويتزامن لوحده أول ما النت يرجع. أول تحميل للنظام محتاج نت.</li>
+        <li><b>النسخ الاحتياطي:</b> من الكارت اللي فوق — ينصح بنسخة كل يوم بعد قفل الوردية.</li>
+      </ul>
     </div>
   `,
 })
@@ -61,9 +65,7 @@ export class Settings {
   private data = inject(Data);
   private auth = inject(Auth);
   protected busy = signal(false);
-  protected count = computed(() => demoCount(this.data));
-  protected total = computed(() => demoTotal(this.data));
-  protected prog = signal<{ done: number; total: number } | null>(null);
+  protected prog = signal<{ done: number; total: number; name: string } | null>(null);
 
   protected logo = computed(() => String(this.meta.settings()['logo'] ?? ''));
   async pickLogo(e: Event) {
@@ -106,34 +108,43 @@ export class Settings {
     this.busy.set(false);
   }
 
-  /** زر واحد للعرض على العميل: يمسح كل التجريبي ثم يحمّله من جديد بحالة نظيفة. */
-  async reset() {
-    if (!(await this.ui.confirm('إعادة ضبط الديمو: يمسح كل السجلات التجريبية ثم يحمّلها من جديد. البيانات الحقيقية لا تُمس.', 'إعادة الضبط', true))) return;
+  /** نسخة احتياطية كاملة: ملف JSON فيه كل مجموعات النظام. */
+  async backup() {
     this.busy.set(true);
     try {
-      const r = await resetDemo(this.data, this.auth.profile()?.name ?? 'المدير', () => undefined);
-      this.ui.toast(`تمت إعادة الضبط: ${r.cleared.deleted} سجل قديم، و${r.products} صنف في الديمو الجديد`);
+      const f = await backupAll((done, total, name) => this.prog.set({ done, total, name }));
+      downloadText(stampName('pos-backup', 'json'), JSON.stringify(f));
+      const rows = backupCounts(f).reduce((n, c) => n + c.count, 0);
+      this.ui.toast(`تم تنزيل نسخة احتياطية فيها ${rows} سجل`);
     } catch (e) { this.ui.error(e); }
-    this.busy.set(false);
-  }
-  async seed() {
-    if (!(await this.ui.confirm('تحميل بيانات تجريبية وهمية لعرض النظام؟'))) return;
-    this.busy.set(true);
-    try {
-      await seedDemo(this.data, this.auth.profile()?.name ?? 'المدير');
-      this.ui.toast('تم تحميل البيانات التجريبية');
-    } catch (e) { this.ui.error(e); }
+    this.prog.set(null);
     this.busy.set(false);
   }
 
-  async clear() {
-    if (!(await this.ui.confirm(`مسح كل السجلات التجريبية مرة واحدة؟ (أصناف، أقسام، عملاء، موردون، فواتير، مشتريات، ورديات وحركة خزينة). لن تُمس أي بيانات أدخلتها بنفسك.`, 'مسح', true))) return;
+  pickRestore(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { void this.restore(String(r.result ?? '')); };
+    r.onerror = () => this.ui.error('تعذر قراءة الملف');
+    r.readAsText(f);
+  }
+
+  private async restore(text: string) {
+    let f: BackupFile;
+    try { f = JSON.parse(text) as BackupFile; } catch { return this.ui.error('الملف ليس JSON صالح'); }
+    const counts = backupCounts(f);
+    const rows = counts.reduce((n, c) => n + c.count, 0);
+    if (!rows) return this.ui.error('الملف فاضي — مفيش سجلات لاسترجاعها');
+    const ok = await this.ui.confirm(`استرجاع ${rows} سجل من نسخة بتاريخ ${String(f.at ?? '').slice(0, 16).replace('T', ' ')}؟ السجلات اللي بنفس الرقم هتتكتب فوقها، ومفيش حاجة تانية هتتمسح.`, 'استرجاع', true);
+    if (!ok) return;
     this.busy.set(true);
     try {
-      const r = await clearDemo(this.data, (done, total) => this.prog.set({ done, total }));
-      if (r.failed) this.ui.error(`تم مسح ${r.deleted} سجل، وتعذر مسح ${r.failed} سجل بسبب صلاحيات القواعد`);
-      else this.ui.toast('تم مسح ' + r.deleted + ' سجل تجريبي. النظام فاضي وجاهز للتسليم');
-    } catch (e) { this.ui.error(e); }
+      const res = await restoreAll(f, (done, total, name) => this.prog.set({ done, total, name }));
+      this.ui.toast(`تم استرجاع ${res.written} سجل في ${res.collections} مجموعة`);
+    } catch (err) { this.ui.error(err); }
     this.prog.set(null);
     this.busy.set(false);
   }
