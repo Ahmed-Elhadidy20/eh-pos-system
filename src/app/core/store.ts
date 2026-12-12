@@ -8,6 +8,8 @@ export interface Base { id: string; createdAt?: string; createdBy?: string; upda
 
 /** مين اللي بيكتب: بيتظبط من Auth بعد تحميل الملف الشخصي، عشان سجل التغييرات يكتب الاسم مش الـ uid بس. */
 export const whoami = { id: '', name: '' };
+/** معرّف المتجر الحالي — بيتحدد بعد الدخول، وكل مستند جديد بيتختم بيه (عزل بيانات كل متجر). */
+export const currentStore = { id: '' };
 
 /**
  * سجل التغييرات: بند واحد لكل عملية مهمة (بيع، مرتجع، خصم، فتح/قفل وردية، تعديل سعر، دخول…).
@@ -18,9 +20,10 @@ export const pendingWrites = signal(0);
 
 export function audit(action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
   if (!whoami.id) return;
+  const store = currentStore.id ? { storeId: currentStore.id } : {};
   void addDoc(collection(db, 'possys_audit'), {
     at: new Date().toISOString(), byId: whoami.id, byName: whoami.name,
-    action, entity, entityId, details,
+    action, entity, entityId, details, ...store,
   }).catch(() => undefined);
 }
 
@@ -85,7 +88,8 @@ export class Coll<T extends Base> {
 
   async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId(), details: Record<string, unknown> = {}) {
     pendingWrites.update((n) => n + 1);
-    try { await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' })); }
+    const store = currentStore.id ? { storeId: currentStore.id } : {};
+    try { await settle(setDoc(this.ref(id), { ...data, ...store, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' })); }
     finally { pendingWrites.update((n) => Math.max(0, n - 1)); }
     this.log('create', id, details);
     return id;
@@ -108,7 +112,8 @@ export class Coll<T extends Base> {
   private log(action: string, id: string, details: Record<string, unknown> = {}) {
     if (!whoami.id) return;
     const audit = this.name.split('_')[0] + '_audit';
-    void addDoc(collection(db, audit), { at: new Date().toISOString(), byId: whoami.id, byName: whoami.name, action, entity: this.name, entityId: id, details }).catch(() => undefined);
+    const store = currentStore.id ? { storeId: currentStore.id } : {};
+    void addDoc(collection(db, audit), { at: new Date().toISOString(), byId: whoami.id, byName: whoami.name, action, entity: this.name, entityId: id, details, ...store }).catch(() => undefined);
   }
   /** كل مستندات المجموعة مع بياناتها، بغض النظر عن نافذة التاريخ المحمّلة في الشاشة. */
   async allDocs(): Promise<{ id: string; data: any }[]> {
