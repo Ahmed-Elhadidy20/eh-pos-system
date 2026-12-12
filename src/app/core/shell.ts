@@ -1,5 +1,5 @@
 import { Component, inject, signal, computed } from '@angular/core';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet, type CanActivateFn } from '@angular/router';
+import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet, type CanActivateFn } from '@angular/router';
 import { filter } from 'rxjs';
 import { Auth, authMessage } from './auth';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
@@ -91,10 +91,11 @@ export class LoginPage {
   imports: [RouterOutlet, RouterLink, RouterLinkActive, Modal, AppForm],
   template: `
     <div class="shell">
+      @if (navigating()) { <div class="nav-progress no-print" aria-hidden="true"></div> }
       <aside class="sidebar no-print" [class.open]="open()">
         <div class="brand"><span class="logo"><i [class]="icoClass(icon)"></i></span> {{ title }}</div>
         @for (l of links(); track l.path) {
-          <a class="nav-link" [routerLink]="l.path" routerLinkActive="active"><i [class]="icoClass(l.ico)" class="nav-ic"></i> {{ l.label }}</a>
+          <a class="nav-link" [routerLink]="l.path" routerLinkActive="active" (click)="open.set(false)"><i [class]="icoClass(l.ico)" class="nav-ic"></i> {{ l.label }}</a>
         }
         <div class="spacer"></div>
         <div class="demo-note"><div class="bold">{{ auth.profile()?.name }}</div>{{ roleLabel() }}</div>
@@ -117,12 +118,18 @@ export class LoginPage {
       </app-modal>
     }
   `,
+  styles: [`
+    .nav-progress { position: fixed; inset-inline: 0; top: 0; height: 3px; z-index: 200; background: linear-gradient(90deg, var(--brand), #8fd3ff, var(--brand)); background-size: 200% 100%; animation: navbar 1s linear infinite; }
+    @keyframes navbar { from { background-position: 0 0; } to { background-position: -200% 0; } }
+    .nav-link { cursor: pointer; }
+  `],
 })
 export class Shell {
   protected auth = inject(Auth);
   private ui = inject(Ui);
   protected title = APP_TITLE; protected icon = APP_ICON; protected icoClass = icoClass;
   protected open = signal(false);
+  protected navigating = signal(false);
   protected pw = signal(false);
   protected online = signal(navigator.onLine);
   protected pageTitle = signal('');
@@ -139,8 +146,15 @@ export class Shell {
     const upd = () => {
       this.open.set(false);
       this.pageTitle.set(NAV.find((l) => router.url.startsWith(l.path))?.label ?? '');
+      const main = document.querySelector('main.page');
+      if (main) main.scrollTop = 0;
+      window.scrollTo(0, 0);
     };
     router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(upd);
+    router.events.subscribe((e) => {
+      if (e instanceof NavigationStart) this.navigating.set(true);
+      else if (e instanceof NavigationEnd || e instanceof NavigationCancel || e instanceof NavigationError) this.navigating.set(false);
+    });
     upd();
   }
   async changePw(v: Record<string, any>) {
