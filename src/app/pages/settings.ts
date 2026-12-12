@@ -27,8 +27,6 @@ import { backupAll, backupCounts, downloadText, restoreAll, stampName, type Back
       <h3><i class="ic ic-settings"></i> شعار المتجر</h3>
       <p class="muted">يظهر أعلى الإيصال المطبوع. تُصغَّر الصورة تلقائياً إلى 320 بكسل حتى لا تثقل النظام.</p>
       @if (logo()) { <img [src]="logo()" alt="شعار المتجر" style="max-height:72px;max-width:200px;display:block;margin:0 0 10px" /> }
-      @if (lastBackup()) { <div class="hint-box small" style="margin-bottom:8px">آخر نسخة احتياطية: {{ lastBackup() }}</div> }
-      @else { <div class="warn-box small" style="margin-bottom:8px">مافيش نسخة احتياطية متاخدة من الجهاز ده لسه — خُد نسخة النهارده.</div> }
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <label class="btn" style="cursor:pointer">اختيار صورة<input type="file" accept="image/*" style="display:none" (change)="pickLogo($event)" /></label>
         @if (logo()) { <button class="btn danger" (click)="removeLogo()">إزالة الشعار</button> }
@@ -40,6 +38,8 @@ import { backupAll, backupCounts, downloadText, restoreAll, stampName, type Back
         كل البيانات محفوظة في قاعدة بيانات سحابية (Firebase Firestore — Google) وليست على جهاز الكاشير.
         النسخة الاحتياطية ملف JSON واحد فيه كل السجلات، ينفع يتحفظ على فلاشة أو جوجل درايف.
       </p>
+      @if (lastBackup()) { <div class="hint-box small" style="margin-bottom:8px">آخر نسخة احتياطية: {{ lastBackup() }}</div> }
+      @else { <div class="warn-box small" style="margin-bottom:8px">مافيش نسخة احتياطية متاخدة من الجهاز ده لسه — خُد نسخة النهارده.</div> }
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn primary" [disabled]="busy()" (click)="backup()"><i class="ic ic-download"></i> تنزيل نسخة احتياطية</button>
         <label class="btn" style="cursor:pointer" [class.disabled]="busy()">استرجاع من ملف<input type="file" accept="application/json,.json" style="display:none" (change)="pickRestore($event)" /></label>
