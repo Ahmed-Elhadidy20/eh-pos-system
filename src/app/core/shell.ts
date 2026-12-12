@@ -4,6 +4,7 @@ import { filter } from 'rxjs';
 import { Auth, authMessage } from './auth';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
+import { Landing } from '../pages/landing';
 import { icoClass } from './icons';
 
 /** Route guard: requires the permission in route data (`data: { perm: 'patients.view' }`). */
@@ -38,6 +39,7 @@ export const homeGuard: CanActivateFn = async () => {
         } @else if (mode() === 'login') {
           <app-form [fields]="fields" submitLabel="دخول" [cancelable]="false" [busy]="busy()" (save)="login($event)" />
           <button class="link" (click)="mode.set('reset')">نسيت كلمة المرور؟</button>
+          <a class="link" href="#/welcome" style="display:block;margin-top:6px">تعرّف على النظام والأسعار</a>
         } @else {
           <p class="muted small" style="margin-bottom:10px">سنرسل رابط إعادة تعيين كلمة المرور إلى بريدك.</p>
           <app-form [fields]="[fields[0]]" submitLabel="إرسال الرابط" [cancelable]="false" [busy]="busy()" (save)="reset($event)" />
@@ -172,14 +174,21 @@ export class Denied {}
 
 @Component({
   selector: 'app-root',
-  imports: [LoginPage, Shell, UiHost],
+  imports: [LoginPage, Shell, UiHost, Landing],
   template: `
     @switch (auth.state()) {
       @case ('loading') { <div class="splash"><div class="spinner"></div></div> }
       @case ('in') { <app-shell /> }
-      @default { <app-login /> }
+      @default { @if (welcome()) { <app-landing /> } @else { <app-login /> } }
     }
     <ui-host />
   `,
 })
-export class App { protected auth = inject(Auth); }
+export class App {
+  protected auth = inject(Auth);
+  /** صفحة الهبوط بتظهر للي مش مسجّل، من غير ما نطلب منه حساب. */
+  protected welcome = signal(typeof location !== 'undefined' && location.hash.startsWith('#/welcome'));
+  constructor() {
+    addEventListener('hashchange', () => this.welcome.set(location.hash.startsWith('#/welcome')));
+  }
+}
