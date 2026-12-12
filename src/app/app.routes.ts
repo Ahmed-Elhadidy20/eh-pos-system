@@ -13,6 +13,7 @@ export const routes: Routes = [
   { path: 'suppliers', canActivate: [permGuard], data: { perm: 'purchases.view' }, loadComponent: () => import('./pages/suppliers').then((m) => m.Suppliers) },
   { path: 'customers', canActivate: [permGuard], data: { perm: 'customers.view' }, loadComponent: () => import('./pages/customers').then((m) => m.Customers) },
   { path: 'shifts', canActivate: [permGuard], data: { perm: 'shifts.manage' }, loadComponent: () => import('./pages/shifts').then((m) => m.Shifts) },
+  { path: 'expenses', canActivate: [permGuard], data: { perm: 'expenses.manage' }, loadComponent: () => import('./core/admin-pages').then((m) => m.Expenses) },
   { path: 'reports', canActivate: [permGuard], data: { perm: 'reports.view' }, loadComponent: () => import('./pages/reports').then((m) => m.Reports) },
   { path: 'users', canActivate: [permGuard], data: { perm: 'users.view' }, loadComponent: () => import('./core/admin-pages').then((m) => m.UsersPage) },
   { path: 'roles', canActivate: [permGuard], data: { perm: 'users.view' }, loadComponent: () => import('./core/admin-pages').then((m) => m.RolesPage) },
