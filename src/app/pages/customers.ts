@@ -77,7 +77,16 @@ export class Customers {
     ...(this.auth.can('customers.pay') ? [{ label: 'تحصيل', icon: '💵', kind: 'success' as const, show: (c: Customer) => c.balance > 0, run: (c: Customer) => this.pay.set(c) }] : []),
     ...(this.auth.can('customers.edit') ? [{ label: 'تعديل', icon: '✏', run: (c: Customer) => this.form.set({ ...c }) }] : []),
     ...(this.auth.can('customers.edit') ? [{ label: 'حذف', icon: '🗑', kind: 'danger' as const, run: (c: Customer) => this.del(c) }] : []),
+    { label: 'تذكير واتساب', icon: '💬', show: (c: Customer) => c.balance > 0 && !!c.phone, run: (c: Customer) => this.remind(c) },
   ]);
+  /** رسالة تذكير بالآجل على واتساب العميل — بتفتح المحادثة برسالة جاهزة. */
+  remind(c: Customer) {
+    const store = String(this.d.meta.get('storeName') ?? 'المتجر');
+    const msg = `مساء الخير ${c.name}،\nتذكير ودّي من ${store}: المتبقي عليك ${money(c.balance)}.\nلو حصل سداد مؤخراً تجاهل الرسالة، وتقدر تعدي في أي وقت نسدد مع بعض.\nشكراً لتعاملك معانا.`;
+    const phone = String(c.phone).replace(/\D/g, '').replace(/^0/, '');
+    if (!phone) return this.ui.toast('العميل ملوش رقم هاتف مسجل', 'err');
+    window.open(`https://wa.me/2${phone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  }
   live(c: Customer) { return this.d.customers.get(c.id) ?? c; }
   payFields(c: Customer): Field[] {
     return [
