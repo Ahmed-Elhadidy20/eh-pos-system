@@ -47,6 +47,12 @@ for (const s of cfg.systems) {
     function isAdmin${F}() { return ok${F}() && (isOwner() || role${F}() == 'admin'); }
     // True when the field was not touched by this write.
     function same${F}(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
+    // نافذة استرجاع مؤقتة: المدير بيفتحها قبل الاستعادة، والقواعد بتسمح فيها بس بتعديل السجلات المالية/التاريخية.
+    function restoreOpen${F}() {
+      return isAdmin${F}()
+        && exists(/databases/$(database)/documents/${p}_meta/restore_window)
+        && get(/databases/$(database)/documents/${p}_meta/restore_window).data.until > request.time;
+    }
 
     match /${p}_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || can${F}('users.view');
@@ -63,7 +69,19 @@ for (const s of cfg.systems) {
     }
     match /${p}_meta/{docId} {
       allow read: if ok${F}();
-      allow write: if docId == 'counters' ? ok${F}() : can${F}('settings.edit');
+      allow write: if docId == 'counters' ? ok${F}() : (can${F}('settings.edit') && docId != 'restore_window');
+    }
+    // نافذة استرجاع النسخة الاحتياطية: المدير بس، ١٥ دقيقة كحد أقصى، وما ينفعش تتعدّل بعد ما تتفتح،
+    // وبتتقفل بحذفها بعد الاستعادة أو بانتهاء وقتها. كل فتح بيتسجل في سجل التغييرات.
+    match /${p}_meta/restore_window {
+      allow read: if isAdmin${F}();
+      allow create: if isAdmin${F}()
+        && request.resource.data.keys().hasAll(['at', 'until', 'byId', 'byName'])
+        && request.resource.data.until is timestamp
+        && request.resource.data.until > request.time
+        && request.resource.data.until <= request.time + duration.value(16, 'm');
+      allow update: if false;
+      allow delete: if isAdmin${F}();
     }
     // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
     // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
@@ -135,6 +153,7 @@ for (const s of cfg.systems) {
       const upd = [];
       if (r.update && r.update !== 'none') upd.push(`(can${F}(${q(r.update)}) && same${F}(${q(r.money.field)}))`);
       for (const l of locks.filter((x) => x.c === c)) upd.push(`(${one(F, l.mv.perm)} && request.resource.data.get('lastMovementKind', '') == ${q(l.mv.kind)} && ${l.fn}(id))`);
+      if (r.restoreable) upd.push(`restoreOpen${F}()`);
       lines.push(upd.length ? `      allow update: if ${upd.join('\n        || ')};` : '      allow update: if false;');
     } else {
     lines.push(r.create && r.create !== 'none'
@@ -143,6 +162,7 @@ for (const s of cfg.systems) {
     const upd = [];
     if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);
     for (const l of r.limited ?? []) upd.push(`(can${F}(${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
+    if (r.restoreable) upd.push(`restoreOpen${F}()`);
     lines.push(upd.length ? `      allow update: if ${upd.join(' || ')};` : '      allow update: if false;');
     }
     // حذف السجلات التجريبية متاح لمن يملك إعدادات النظام، حتى يستطيع العميل تنظيف العرض التجريبي،
