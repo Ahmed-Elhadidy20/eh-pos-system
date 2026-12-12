@@ -10,6 +10,8 @@ export interface Base { id: string; createdAt?: string; createdBy?: string; upda
 export const whoami = { id: '', name: '' };
 /** معرّف المتجر الحالي — بيتحدد بعد الدخول، وكل مستند جديد بيتختم بيه (عزل بيانات كل متجر). */
 export const currentStore = { id: '' };
+/** الفلترة بالمتجر بتتفعّل بعد ما كل السجلات القديمة تتختم (مرحلة الترحيل). */
+export const ISOLATION_ON = false;
 
 /**
  * سجل التغييرات: بند واحد لكل عملية مهمة (بيع، مرتجع، خصم، فتح/قفل وردية، تعديل سعر، دخول…).
@@ -62,8 +64,8 @@ export class Coll<T extends Base> {
   start() {
     if (this.unsub) return;
     if (this.perm && !Coll.can(this.perm)) { this.loaded.set(true); return; }
-    // عزل المتجر: القواعد على السيرفر بتطلب إن كل استعلام يكون مقيّد بالمتجر، فبنفلتر بنفس المعرّف.
-    const scoped = currentStore.id ? [where('storeId', '==', currentStore.id)] : [];
+    // عزل المتجر: الفلترة بتتفعّل بعد ما كل السجلات تتختم بالمتجر (بعد الترحيل ونشر القواعد).
+    const scoped = ISOLATION_ON && currentStore.id ? [where('storeId', '==', currentStore.id)] : [];
     let q = query(collection(db, this.name), ...scoped);
     if (this.since) {
       const d = new Date(); d.setDate(d.getDate() - this.since.days);
