@@ -81,7 +81,7 @@ interface Plan { name: string; price: string; install: string; per: string; item
     .lp-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); }
     .lp-ic { font-size: 22px; margin-bottom: 8px; }
     .lp-plans { margin: 34px 0; text-align: center; }
-    .lp-plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; text-align: start; }
+    .lp-plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; text-align: start; align-items: stretch; }
     .plan { position: relative; display: flex; flex-direction: column; gap: 8px; }
     .plan.best { border-color: var(--brand); }
     .tag { position: absolute; top: -10px; inset-inline-start: 14px; background: var(--brand); color: #fff; font-size: 11px; font-weight: 800; border-radius: 99px; padding: 3px 10px; }
@@ -92,6 +92,7 @@ interface Plan { name: string; price: string; install: string; per: string; item
     .kv-line { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px dashed var(--border); }
     .kv-line:last-child { border-bottom: none; }
     .lp-foot { text-align: center; margin-top: 26px; }
+    @media (max-width: 900px) { .lp-plan-grid { grid-template-columns: 1fr; } }
     @media (max-width: 640px) { .lp-hero h1 { font-size: 23px; } }
   `],
 })
