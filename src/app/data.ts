@@ -236,6 +236,11 @@ export class Data {
     audit('create', 'possys_expenses', id, { category: d.category, amount: round2(d.amount), method: d.method });
     return st;
   }
+  async updateExpense(id: string, d: { date: string; category: string; amount: number; note: string; method: 'cash' | 'bank' | 'wallet' }) {
+    const before = this.expenses.get(id);
+    await this.expenses.update(id, { date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method });
+    audit('update', 'possys_expenses', id, { from: { category: before?.category, amount: before?.amount }, to: { category: d.category, amount: round2(d.amount) } });
+  }
   async removeExpense(id: string) {
     const e = this.expenses.get(id);
     await this.expenses.remove(id);
