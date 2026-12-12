@@ -220,11 +220,23 @@ export async function restoreAll(f: BackupFile, onProgress?: (done: number, tota
   for (const name of names) {
     const rows = f.collections[name] ?? [];
     try {
-      for (let i = 0; i < rows.length; i += 400) {
-        const b = writeBatch(db);
-        for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
-        await b.commit();
-        written += Math.min(400, rows.length - i);
+      if (name === 'audit') {
+        // سجل التغييرات إضافة فقط: بنكتب اللي ناقص بس، وما بنلمسش اللي موجود — عشان الأثر ما يتمحيش.
+        const have = new Set((await getDocs(collection(db, `${PREFIX}_audit`))).docs.map((d) => d.id));
+        const missing = rows.filter((r) => !have.has(r.id));
+        for (let i = 0; i < missing.length; i += 400) {
+          const b = writeBatch(db);
+          for (const r of missing.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_audit`, r.id), r.data);
+          await b.commit();
+          written += Math.min(400, missing.length - i);
+        }
+      } else {
+        for (let i = 0; i < rows.length; i += 400) {
+          const b = writeBatch(db);
+          for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
+          await b.commit();
+          written += Math.min(400, rows.length - i);
+        }
       }
     } catch (e) {
       const msg = String((e as { message?: string })?.message ?? e);
