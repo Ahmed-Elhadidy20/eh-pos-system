@@ -29,6 +29,12 @@ service cloud.firestore {
     function isAdminP() { return okP() && (isOwner() || roleP() == 'admin'); }
     // True when the field was not touched by this write.
     function sameP(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
+    // نافذة استرجاع مؤقتة: المدير بيفتحها قبل الاستعادة، والقواعد بتسمح فيها بس بتعديل السجلات المالية/التاريخية.
+    function restoreOpenP() {
+      return isAdminP()
+        && exists(/databases/$(database)/documents/possys_meta/restore_window)
+        && get(/databases/$(database)/documents/possys_meta/restore_window).data.until > request.time;
+    }
 
     match /possys_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || canP('users.view');
@@ -45,7 +51,19 @@ service cloud.firestore {
     }
     match /possys_meta/{docId} {
       allow read: if okP();
-      allow write: if docId == 'counters' ? okP() : canP('settings.edit');
+      allow write: if docId == 'counters' ? okP() : (canP('settings.edit') && docId != 'restore_window');
+    }
+    // نافذة استرجاع النسخة الاحتياطية: المدير بس، ١٥ دقيقة كحد أقصى، وما ينفعش تتعدّل بعد ما تتفتح،
+    // وبتتقفل بحذفها بعد الاستعادة أو بانتهاء وقتها. كل فتح بيتسجل في سجل التغييرات.
+    match /possys_meta/restore_window {
+      allow read: if isAdminP();
+      allow create: if isAdminP()
+        && request.resource.data.keys().hasAll(['at', 'until', 'byId', 'byName'])
+        && request.resource.data.until is timestamp
+        && request.resource.data.until > request.time
+        && request.resource.data.until <= request.time + duration.value(16, 'm');
+      allow update: if false;
+      allow delete: if isAdminP();
     }
     // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
     // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
@@ -186,13 +204,13 @@ service cloud.firestore {
     match /possys_sales/{id} {
       allow read: if canP('sales.view');
       allow create: if canP('sales.create');
-      allow update: if (canP('returns.create') && changed(['returned','returnedTotal','updatedAt']));
+      allow update: if (canP('returns.create') && changed(['returned','returnedTotal','updatedAt'])) || restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_returns/{id} {
       allow read: if canP('sales.view');
       allow create: if canP('returns.create');
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_purchases/{id} {
@@ -204,7 +222,7 @@ service cloud.firestore {
     match /possys_stock_moves/{id} {
       allow read: if canP('stock.view');
       allow create: if canP('sales.create') || canP('returns.create') || canP('stock.adjust') || canP('purchases.edit');
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_shifts/{id} {
@@ -216,25 +234,25 @@ service cloud.firestore {
     match /possys_cash_moves/{id} {
       allow read: if canP('shifts.manage');
       allow create: if canP('cash.move');
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_cust_payments/{id} {
       allow read: if canP('customers.view');
       allow create: if canP('customers.pay');
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_balance_moves/{id} {
       allow read: if canP('customers.view');
       allow create: if isAdminP();
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_supp_payments/{id} {
       allow read: if canP('purchases.view');
       allow create: if canP('purchases.edit');
-      allow update: if false;
+      allow update: if restoreOpenP();
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
     match /possys_expenses/{id} {
@@ -256,6 +274,12 @@ service cloud.firestore {
     function isAdminC() { return okC() && (isOwner() || roleC() == 'admin'); }
     // True when the field was not touched by this write.
     function sameC(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
+    // نافذة استرجاع مؤقتة: المدير بيفتحها قبل الاستعادة، والقواعد بتسمح فيها بس بتعديل السجلات المالية/التاريخية.
+    function restoreOpenC() {
+      return isAdminC()
+        && exists(/databases/$(database)/documents/clinicsys_meta/restore_window)
+        && get(/databases/$(database)/documents/clinicsys_meta/restore_window).data.until > request.time;
+    }
 
     match /clinicsys_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || canC('users.view');
@@ -272,7 +296,19 @@ service cloud.firestore {
     }
     match /clinicsys_meta/{docId} {
       allow read: if okC();
-      allow write: if docId == 'counters' ? okC() : canC('settings.edit');
+      allow write: if docId == 'counters' ? okC() : (canC('settings.edit') && docId != 'restore_window');
+    }
+    // نافذة استرجاع النسخة الاحتياطية: المدير بس، ١٥ دقيقة كحد أقصى، وما ينفعش تتعدّل بعد ما تتفتح،
+    // وبتتقفل بحذفها بعد الاستعادة أو بانتهاء وقتها. كل فتح بيتسجل في سجل التغييرات.
+    match /clinicsys_meta/restore_window {
+      allow read: if isAdminC();
+      allow create: if isAdminC()
+        && request.resource.data.keys().hasAll(['at', 'until', 'byId', 'byName'])
+        && request.resource.data.until is timestamp
+        && request.resource.data.until > request.time
+        && request.resource.data.until <= request.time + duration.value(16, 'm');
+      allow update: if false;
+      allow delete: if isAdminC();
     }
     // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
     // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
