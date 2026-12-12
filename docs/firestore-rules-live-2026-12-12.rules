@@ -1,0 +1,391 @@
+rules_version = '2';
+// ---------------------------------------------------------------------------
+// Firestore security rules for the shared demo Firebase project.
+// Generated from rules.config.json by gen-rules.mjs - edit the config, not this file.
+//
+// Model: every collection is namespaced by its system prefix ("possys_" or
+// "clinicsys_"). A signed-in user needs an active profile document in
+// <prefix>_users/{uid}; each action checks a permission string against the
+// user's role document in <prefix>_roles/{role}. The owner email always has
+// full access so the first admin can be bootstrapped.
+// ---------------------------------------------------------------------------
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function isOwner() { return signedIn() && request.auth.token.email.lower() == 'elhaddidiahmed@gmail.com'; }
+    // True when an update only touches the listed top-level fields.
+    function changed(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+
+    // ======================= possys =======================
+    function okP() {
+      return signedIn() && (isOwner() || (exists(/databases/$(database)/documents/possys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.active == true));
+    }
+    function roleP() { return get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.role; }
+    function canP(perm) {
+      return okP() && (isOwner() || roleP() == 'admin' ||
+        (exists(/databases/$(database)/documents/possys_roles/$(roleP())) && perm in get(/databases/$(database)/documents/possys_roles/$(roleP())).data.perms));
+    }
+    function isAdminP() { return okP() && (isOwner() || roleP() == 'admin'); }
+    // True when the field was not touched by this write.
+    function sameP(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
+
+
+    match /possys_users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || canP('users.view');
+      // The owner signs in for the first time and creates their own admin profile.
+      allow create: if isAdminP() ||
+        (request.auth.uid == uid && isOwner() && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if isAdminP() || (request.auth.uid == uid && changed(['name', 'phone']));
+      allow delete: if isAdminP();
+    }
+    match /possys_roles/{roleId} {
+      allow read: if okP();
+      allow create: if canP('users.edit') || (isAdminP() && request.resource.data.system == true);
+      allow update, delete: if canP('users.edit');
+    }
+    match /possys_meta/{docId} {
+      allow read: if okP();
+      allow write: if docId == 'counters' ? okP() : canP('settings.edit');
+    }
+    // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
+    // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
+    match /possys_audit/{id} {
+      allow read: if canP('users.view') || canP('settings.edit');
+      allow create: if okP() && roleP() != 'demo';
+      allow update, delete: if false;
+    }
+
+
+    // possys_customers.balance += - possys_cust_payments.amount, and only from a document created in this same batch.
+    function lock_possys_customers_0(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'payment'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId)).data.customerId == id
+        && getAfter(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId)).data.amount is number
+        && getAfter(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId)).data.amount > 0
+        && request.resource.data.balance == resource.data.balance - getAfter(/databases/$(database)/documents/possys_cust_payments/$(request.resource.data.lastMovementId)).data.amount;
+    }
+
+
+    // possys_customers.balance += + possys_sales.credit, and only from a document created in this same batch.
+    function lock_possys_customers_1(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'sale'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId)).data.customerId == id
+        && getAfter(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId)).data.credit is number
+        && getAfter(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId)).data.credit > 0
+        && request.resource.data.balance == resource.data.balance + getAfter(/databases/$(database)/documents/possys_sales/$(request.resource.data.lastMovementId)).data.credit;
+    }
+
+
+    // possys_customers.balance += - possys_returns.total, and only from a document created in this same batch.
+    function lock_possys_customers_2(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'return'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId)).data.customerId == id
+        && getAfter(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId)).data.total is number
+        && getAfter(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId)).data.total > 0
+        && request.resource.data.balance == resource.data.balance - getAfter(/databases/$(database)/documents/possys_returns/$(request.resource.data.lastMovementId)).data.total;
+    }
+
+
+    // possys_customers.balance += - possys_balance_moves.amount, and only from a document created in this same batch.
+    function lock_possys_customers_3(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'adjust'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.customerId == id
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount is number
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount != 0
+        && request.resource.data.balance == resource.data.balance + getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount;
+    }
+
+
+    // possys_suppliers.balance += + possys_purchases.due, and only from a document created in this same batch.
+    function lock_possys_suppliers_0(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'purchase'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId)).data.supplierId == id
+        && getAfter(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId)).data.due is number
+        && getAfter(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId)).data.due > 0
+        && request.resource.data.balance == resource.data.balance + getAfter(/databases/$(database)/documents/possys_purchases/$(request.resource.data.lastMovementId)).data.due;
+    }
+
+
+    // possys_suppliers.balance += - possys_supp_payments.amount, and only from a document created in this same batch.
+    function lock_possys_suppliers_1(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'supp_payment'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId)).data.supplierId == id
+        && getAfter(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId)).data.amount is number
+        && getAfter(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId)).data.amount > 0
+        && request.resource.data.balance == resource.data.balance - getAfter(/databases/$(database)/documents/possys_supp_payments/$(request.resource.data.lastMovementId)).data.amount;
+    }
+
+
+    // possys_suppliers.balance += - possys_balance_moves.amount, and only from a document created in this same batch.
+    function lock_possys_suppliers_2(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'adjust'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.supplierId == id
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount is number
+        && getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount != 0
+        && request.resource.data.balance == resource.data.balance + getAfter(/databases/$(database)/documents/possys_balance_moves/$(request.resource.data.lastMovementId)).data.amount;
+    }
+    match /possys_categories/{id} {
+      allow read: if canP('products.view');
+      allow create: if canP('products.edit');
+      allow update: if canP('products.edit');
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_products/{id} {
+      allow read: if canP('products.view');
+      allow create: if canP('products.edit');
+      allow update: if canP('products.edit') || (canP('sales.create') && changed(['stock','updatedAt'])) || (canP('returns.create') && changed(['stock','updatedAt'])) || (canP('purchases.edit') && changed(['stock','cost','updatedAt'])) || (canP('stock.adjust') && changed(['stock','updatedAt']));
+      allow delete: if canP('products.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_customers/{id} {
+      allow read: if canP('customers.view');
+      allow create: if canP('customers.edit') && request.resource.data.balance == 0;
+      allow update: if (canP('customers.edit') && sameP('balance'))
+        || (canP('customers.pay') && request.resource.data.get('lastMovementKind', '') == 'payment' && lock_possys_customers_0(id))
+        || (canP('sales.create') && request.resource.data.get('lastMovementKind', '') == 'sale' && lock_possys_customers_1(id))
+        || (canP('returns.create') && request.resource.data.get('lastMovementKind', '') == 'return' && lock_possys_customers_2(id))
+        || (isAdminP() && request.resource.data.get('lastMovementKind', '') == 'adjust' && lock_possys_customers_3(id));
+      allow delete: if canP('customers.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_suppliers/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit') && request.resource.data.balance == 0;
+      allow update: if (canP('purchases.edit') && sameP('balance'))
+        || (canP('purchases.edit') && request.resource.data.get('lastMovementKind', '') == 'purchase' && lock_possys_suppliers_0(id))
+        || (canP('purchases.edit') && request.resource.data.get('lastMovementKind', '') == 'supp_payment' && lock_possys_suppliers_1(id))
+        || (isAdminP() && request.resource.data.get('lastMovementKind', '') == 'adjust' && lock_possys_suppliers_2(id));
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_sales/{id} {
+      allow read: if canP('sales.view');
+      allow create: if canP('sales.create');
+      allow update: if (canP('returns.create') && changed(['returned','returnedTotal','updatedAt']));
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_returns/{id} {
+      allow read: if canP('sales.view');
+      allow create: if canP('returns.create');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_purchases/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit');
+      allow update: if canP('purchases.edit');
+      allow delete: if canP('purchases.edit') || (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_stock_moves/{id} {
+      allow read: if canP('stock.view');
+      allow create: if canP('sales.create') || canP('returns.create') || canP('stock.adjust') || canP('purchases.edit');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_shifts/{id} {
+      allow read: if canP('shifts.manage');
+      allow create: if canP('shifts.manage');
+      allow update: if canP('shifts.manage');
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_cash_moves/{id} {
+      allow read: if canP('shifts.manage');
+      allow create: if canP('cash.move');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_cust_payments/{id} {
+      allow read: if canP('customers.view');
+      allow create: if canP('customers.pay');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_balance_moves/{id} {
+      allow read: if canP('customers.view');
+      allow create: if isAdminP();
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_supp_payments/{id} {
+      allow read: if canP('purchases.view');
+      allow create: if canP('purchases.edit');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canP('settings.edit'));
+    }
+    match /possys_expenses/{id} {
+      allow read: if canP('expenses.manage');
+      allow create: if canP('expenses.manage');
+      allow update: if canP('expenses.manage');
+      allow delete: if canP('expenses.manage') || (resource.data.demo == true && canP('settings.edit'));
+    }
+
+
+    // ======================= clinicsys =======================
+    function okC() {
+      return signedIn() && (isOwner() || (exists(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.active == true));
+    }
+    function roleC() { return get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.role; }
+    function canC(perm) {
+      return okC() && (isOwner() || roleC() == 'admin' ||
+        (exists(/databases/$(database)/documents/clinicsys_roles/$(roleC())) && perm in get(/databases/$(database)/documents/clinicsys_roles/$(roleC())).data.perms));
+    }
+    function isAdminC() { return okC() && (isOwner() || roleC() == 'admin'); }
+    // True when the field was not touched by this write.
+    function sameC(f) { return !(f in request.resource.data.diff(resource.data).affectedKeys()); }
+
+
+    match /clinicsys_users/{uid} {
+      allow read: if (request.auth != null && request.auth.uid == uid) || canC('users.view');
+      // The owner signs in for the first time and creates their own admin profile.
+      allow create: if isAdminC() ||
+        (request.auth.uid == uid && isOwner() && request.resource.data.role == 'admin' && request.resource.data.active == true);
+      allow update: if isAdminC() || (request.auth.uid == uid && changed(['name', 'phone']));
+      allow delete: if isAdminC();
+    }
+    match /clinicsys_roles/{roleId} {
+      allow read: if okC();
+      allow create: if canC('users.edit') || (isAdminC() && request.resource.data.system == true);
+      allow update, delete: if canC('users.edit');
+    }
+    match /clinicsys_meta/{docId} {
+      allow read: if okC();
+      allow write: if docId == 'counters' ? okC() : canC('settings.edit');
+    }
+    // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
+    // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
+    match /clinicsys_audit/{id} {
+      allow read: if canC('users.view') || canC('settings.edit');
+      allow create: if okC() && roleC() != 'demo';
+      allow update, delete: if false;
+    }
+
+
+    // clinicsys_invoices.paid += + clinicsys_payments.amount, and only from a document created in this same batch.
+    function lock_clinicsys_invoices_0(id) {
+      return request.resource.data.keys().hasAny(['lastMovementId', 'lastMovementKind'])
+        && request.resource.data.lastMovementKind == 'payment'
+        && request.resource.data.lastMovementId is string
+        && request.resource.data.lastMovementId.size() > 0
+        && !exists(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId))
+        && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)) != null
+        && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.invoiceId == id
+        && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.amount is number
+        && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.amount > 0
+        && request.resource.data.paid == resource.data.paid + getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.amount;
+    }
+
+
+    // On create the field must be zero, or equal to a movement created in the same batch.
+    function lockCreate_clinicsys_invoices(id) {
+      return request.resource.data.paid == 0
+        || (request.resource.data.keys().hasAny(['lastMovementId'])
+            && request.resource.data.lastMovementId is string
+            && request.resource.data.lastMovementId.size() > 0
+            && !exists(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId))
+            && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)) != null
+            && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.invoiceId == id
+            && getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.amount > 0
+            && request.resource.data.paid == getAfter(/databases/$(database)/documents/clinicsys_payments/$(request.resource.data.lastMovementId)).data.amount);
+    }
+    match /clinicsys_doctors/{id} {
+      allow read: if canC('doctors.view');
+      allow create: if canC('doctors.edit');
+      allow update: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_services/{id} {
+      allow read: if canC('doctors.view');
+      allow create: if canC('doctors.edit');
+      allow update: if canC('doctors.edit');
+      allow delete: if canC('doctors.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_patients/{id} {
+      allow read: if canC('patients.view');
+      allow create: if canC('patients.edit');
+      allow update: if canC('patients.edit');
+      allow delete: if canC('patients.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_appointments/{id} {
+      allow read: if canC('appointments.view');
+      allow create: if canC('appointments.edit');
+      allow update: if canC('appointments.edit') || (canC('medical.edit') && changed(['status','visitId','updatedAt']));
+      allow delete: if canC('appointments.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_visits/{id} {
+      allow read: if canC('medical.view');
+      allow create: if canC('medical.edit');
+      allow update: if canC('medical.edit');
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_prescriptions/{id} {
+      allow read: if canC('medical.view');
+      allow create: if canC('medical.edit');
+      allow update: if canC('medical.edit');
+      allow delete: if canC('medical.edit') || (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_invoices/{id} {
+      allow read: if canC('billing.view');
+      allow create: if canC('billing.edit') && lockCreate_clinicsys_invoices(id);
+      allow update: if (canC('payments.take') && request.resource.data.get('lastMovementKind', '') == 'payment' && lock_clinicsys_invoices_0(id));
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
+    }
+    match /clinicsys_payments/{id} {
+      allow read: if canC('billing.view');
+      allow create: if canC('payments.take');
+      allow update: if false;
+      allow delete: if (resource.data.demo == true && canC('settings.edit'));
+    }
+
+
+    // ============ demo collections (portfolio demos: dashboard, pos, clinic) ============
+    // Explicit names only - no wildcard, so a collection added later can never inherit
+    // access by accident. These nine hold demo data only: every name and phone in them is a
+    // placeholder (مريض تجريبي / عميل تجريبي / 01000000001), never a real person.
+    // Reads are public so the demos keep working without a login; writes still need a user.
+    // Never add a collection holding real customer or patient data to this list.
+    match /dashboard_products/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_customers/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /dashboard_orders/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_items/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /pos_sales/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_doctors/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_patients/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_appts/{doc} { allow read: if true; allow write: if request.auth != null; }
+    match /clinic_invoices/{doc} { allow read: if true; allow write: if request.auth != null; }
+  }
+}
