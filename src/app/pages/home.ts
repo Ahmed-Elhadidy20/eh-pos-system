@@ -24,7 +24,9 @@ import { Ui } from '../core/ui';
         <div class="card stat"><div class="icon"><i class="ic ic-money"></i></div><div><div class="label">مبيعات اليوم</div><div class="value">{{ money(todayTotal()) }}</div></div></div>
         <div class="card stat"><div class="icon"><i class="ic ic-receipt"></i></div><div><div class="label">فواتير اليوم</div><div class="value">{{ num(today().length) }}</div></div></div>
         <div class="card stat"><div class="icon"><i class="ic ic-alert"></i></div><div><div class="label">نقص مخزون</div><div class="value" [class.down]="d.lowStock().length">{{ num(d.lowStock().length) }}</div></div></div>
-        <div class="card stat"><div class="icon"><i class="ic ic-users"></i></div><div><div class="label">عملاء مدينون</div><div class="value">{{ num(debtors()) }}</div></div></div>
+        @if (auth.can('customers.view')) {
+          <div class="card stat"><div class="icon"><i class="ic ic-users"></i></div><div><div class="label">عملاء مدينون</div><div class="value">{{ num(debtors()) }}</div></div></div>
+        }
       </div>
       <div class="grid g-21">
         <div class="card"><h3>مبيعات آخر 7 أيام</h3><app-bar-chart [labels]="week().labels" [values]="week().values" /></div>
