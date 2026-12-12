@@ -200,6 +200,8 @@ export const RESTORE_WINDOW_MINUTES = 15;
 export async function openRestoreWindow(by: { id: string; name: string }) {
   const now = new Date();
   const until = new Date(now.getTime() + RESTORE_WINDOW_MINUTES * 60000);
+  // لو فيه نافذة قديمة (استعادة اتقطعت) بنشيلها الأول — القواعد ما بتسمحش بتعديل نافذة مفتوحة.
+  try { await deleteDoc(doc(db, 'possys_meta', 'restore_window')); } catch { /* مفيش نافذة قديمة */ }
   await setDoc(doc(db, 'possys_meta', 'restore_window'), {
     at: now.toISOString(), until: Timestamp.fromDate(until), byId: by.id, byName: by.name,
   });
