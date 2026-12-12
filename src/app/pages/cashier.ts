@@ -379,8 +379,26 @@ export class Cashier {
       return [...ls, { productId: p.id, name: p.name, price: p.price, listPrice: p.price, disc: 0, cost: p.cost, qty, stock: p.stock, unit: p.unit, expiry: p.expiry }];
     });
   }
+  /** باركود الميزان: ١٣ رقم بيبدأ بـ2 — أول ٥ أرقام كود الصنف، والخمسة اللي بعدهم الوزن بالجرام. */
+  private scaleLine(raw: string): { product: Product; qty: number } | null {
+    if (!/^2\d{12}$/.test(raw)) return null;
+    const plu = raw.slice(1, 6);
+    const grams = Number(raw.slice(6, 11));
+    if (!(grams > 0)) return null;
+    const all = this.d.products.items().filter((p) => p.active);
+    const product = all.find((p) => (p.barcode ?? '').endsWith(plu) || (p.sku ?? '') === plu || (p.barcode ?? '') === raw);
+    if (!product) return null;
+    return { product, qty: round2(grams / 1000) };
+  }
   enter() {
     let raw = this.q().trim(); if (!raw) return;
+    const scale = this.scaleLine(raw);
+    if (scale) {
+      this.add(scale.product, scale.qty);
+      this.q.set('');
+      this.scan()?.nativeElement.focus();
+      return;
+    }
     let qty = 1;
     const m = raw.match(/^(\d+(?:\.\d+)?)\*(.+)$/);
     if (m) { qty = Number(m[1]); raw = m[2]; }
