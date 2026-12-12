@@ -8,6 +8,7 @@ import { AppForm, Ui, type Field } from '../core/ui';
 import { shrinkImage } from '../core/img';
 import { backupAll, backupCounts, closeRestoreWindow, downloadText, openRestoreWindow, RESTORE_WINDOW_MINUTES, restoreAll, stampName, type BackupFile } from '../core/export';
 import { audit, whoami } from '../core/store';
+import { setupStore } from '../core/isolation';
 import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type SnapshotMeta } from '../core/autobackup';
 
 @Component({
@@ -48,6 +49,10 @@ import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type 
         <span class="chip">{{ num(snaps().length) }} نسخة محفوظة على الجهاز</span>
         <button class="btn sm" [disabled]="autoBusy()" (click)="backupNow()">{{ autoBusy() ? 'جارٍ…' : 'نسخة تلقائية الآن' }}</button>
         @if (snaps().length) { <button class="btn sm" (click)="downloadAuto(snaps()[0].day)">تنزيل آخر نسخة تلقائية</button> }
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:10px">
+        <button class="btn" [disabled]="busy()" (click)="setupIsolation()"><i class="ic ic-lock"></i> تجهيز عزل المتجر</button>
+        <span class="muted small">بينشئ خريطة أعضاء المتجر ويحط رقم المتجر على كل السجلات القديمة.</span>
       </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn primary" [disabled]="busy()" (click)="backup()"><i class="ic ic-download"></i> تنزيل نسخة احتياطية</button>
@@ -164,6 +169,22 @@ export class Settings {
     r.onload = () => { void this.restore(String(r.result ?? '')); };
     r.onerror = () => this.ui.error('تعذر قراءة الملف');
     r.readAsText(f);
+  }
+
+  /** تجهيز عزل المتجر: خريطة الأعضاء + رقم المتجر على كل السجلات (بيتطلب صلاحية المدير). */
+  async setupIsolation() {
+    const ok = await this.ui.confirm('تجهيز عزل بيانات المتجر؟ العمليات هتتربط بالمتجر ده، وأي حساب مش في خريطة الأعضاء مش هيشوفها.', 'تجهيز', false);
+    if (!ok) return;
+    this.busy.set(true);
+    try {
+      const store = (this.auth.profile() as unknown as Record<string, unknown> | null)?.['storeName'];
+      const res = await setupStore(String(store ?? 'المتجر'), whoami.id, whoami.name);
+      const total = Object.values(res.stamped).reduce((n, c) => n + c, 0);
+      const msg = `تم تجهيز العزل: ${num(total)} سجل اتختم بالمتجر ${res.storeId}` + (res.failed.length ? ` — ${res.failed.length} مجموعة القواعد منعتها: ${res.failed.join('، ')}` : '');
+      res.failed.length ? this.ui.error(msg) : this.ui.toast(msg);
+      audit('تجهيز عزل المتجر', 'store', res.storeId, { stamped: total, failed: res.failed });
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
   }
 
   private async restore(text: string) {
