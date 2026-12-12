@@ -5,7 +5,25 @@ import { money, num, esc } from '../core/fmt';
 import { printDoc } from '../core/print';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from '../core/ui';
 import { Data, type Product, type Category } from '../data';
+import { shrinkImage } from '../core/img';
 
+/** حالة الصلاحية: منتهي / قرب ينتهي / سليم */
+export function expiryState(p: Product, warnDays = 7): 'none' | 'ok' | 'soon' | 'expired' {
+  if (!p.expiry) return 'none';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const d = new Date(p.expiry + 'T00:00:00');
+  const days = Math.round((d.getTime() - today.getTime()) / 86400000);
+  if (days < 0) return 'expired';
+  if (days <= warnDays) return 'soon';
+  return 'ok';
+}
+function expiryBadge(p: Product): { t: string; k: 'danger' | 'warn' | 'success' } | null {
+  const st = expiryState(p);
+  if (st === 'none') return null;
+  if (st === 'expired') return { t: 'منتهي', k: 'danger' as const };
+  if (st === 'soon') return { t: 'قرب ينتهي', k: 'warn' as const };
+  return { t: 'سليم', k: 'success' as const };
+}
 const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرتونة', 'دستة', 'متر'].map((u) => ({ v: u, l: u }));
 
 @Component({
@@ -36,6 +54,14 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
         <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="saveProduct($event)" (cancel)="form.set(null)">
           <button class="btn" type="button" (click)="genCode()"><i class="ic ic-hash"></i> توليد باركود</button>
         </app-form>
+        <div class="field" style="margin-top:10px">
+          <label>صورة المنتج (اختياري)</label>
+          <div class="row" style="gap:8px;align-items:center">
+            @if (f['image']) { <img [src]="f['image']" alt="" style="width:56px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" /> }
+            <label class="btn sm" style="cursor:pointer">اختيار صورة<input type="file" accept="image/*" style="display:none" (change)="pickImage($event)" /></label>
+            @if (f['image']) { <button class="btn sm danger" type="button" (click)="clearImage()">إزالة</button> }
+          </div>
+        </div>
       </app-modal>
     }
     @if (cat(); as c) {
@@ -61,15 +87,18 @@ export class Products {
   protected busy = signal(false);
   protected key = (p: Product) => `${p.name} ${p.barcode} ${p.sku} ${this.d.catName(p.categoryId)}`;
   protected get cols(): Col<Product>[] {
-    return [
-      { label: 'المنتج', val: (p) => p.name },
+    const c: Col<Product>[] = [
+      { label: 'المنتج', val: (p) => (p.image ? '🖼 ' : '') + p.name },
       { label: 'الباركود', val: (p) => p.barcode, cls: 'ltr' },
       { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
       ...(this.auth.can('costs.view') ? [{ label: 'التكلفة', val: (p: Product) => money(p.cost), raw: (p: Product) => p.cost }] : []),
       { label: 'سعر البيع', val: (p) => money(p.price), raw: (p) => p.price },
+      { label: 'سعر الجملة', val: (p) => (p.priceWholesale ? money(p.priceWholesale) : '—'), raw: (p) => p.priceWholesale ?? 0 },
+      { label: 'الصلاحية', badge: (p) => expiryBadge(p) },
       { label: 'المخزون', val: (p) => num(p.stock) + ' ' + p.unit, raw: (p) => p.stock },
-      { label: 'الحالة', badge: (p) => !p.active ? { t: 'موقوف', k: 'muted' } : p.stock <= 0 ? { t: 'نفد', k: 'danger' } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' } : { t: 'متوفر', k: 'success' } },
+      { label: 'الحالة', badge: (p) => !p.active ? { t: 'موقوف', k: 'muted' as const } : p.stock <= 0 ? { t: 'نفد', k: 'danger' as const } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' as const } : { t: 'متوفر', k: 'success' as const } },
     ];
+    return c;
   }
   protected acts = computed<RowAction<Product>[]>(() => [
     ...(this.auth.can('products.edit') ? [
@@ -104,9 +133,25 @@ export class Products {
       { key: 'price', label: 'سعر البيع', type: 'number', required: true, min: 0, validate: (v) => (v['price'] < v['cost'] ? null : null) },
       { key: 'stock', label: isNew ? 'الرصيد الافتتاحي' : 'الرصيد الحالي', type: 'number', min: 0, readonly: !isNew, hint: isNew ? '' : 'للتعديل استخدم صفحة المخزون (جرد)' },
       { key: 'minStock', label: 'حد التنبيه (أقل كمية)', type: 'number', min: 0, required: true },
+      { key: 'priceWholesale', label: 'سعر الجملة (اختياري)', type: 'number', min: 0, hint: 'لو فاضي، الكاشير بيبيع بسعر القطاعي' },
+      { key: 'trackExpiry', label: 'الصنف له تاريخ صلاحية ودفعات (ألبان ومخبوزات)', type: 'checkbox', full: true },
+      { key: 'expiry', label: 'تاريخ انتهاء الصلاحية', type: 'date', hide: (v) => !v['trackExpiry'] },
+      { key: 'batch', label: 'رقم الدفعة', hide: (v) => !v['trackExpiry'] },
     ];
   });
   newProduct() { this.form.set({ unit: 'قطعة', stock: 0, cost: 0, price: 0, minStock: this.d.meta.get('defaultMinStock') ?? 5, active: true }); }
+  async pickImage(e: Event) {
+    const inp = e.target as HTMLInputElement;
+    const file = inp.files?.[0];
+    inp.value = '';
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return this.ui.error('الصورة كبيرة — اختر صورة أصغر من 4 ميجابايت');
+    try {
+      const data = await shrinkImage(file, 480, 480, 0.82);
+      this.form.update((f) => (f ? { ...f, image: data } : f));
+    } catch (err) { this.ui.error(err); }
+  }
+  clearImage() { this.form.update((f) => (f ? { ...f, image: '' } : f)); }
   genCode() { const c = '2' + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 900) + 100); this.form.update((f) => ({ ...f, barcode: c })); }
   async saveProduct(v: Record<string, any>) {
     this.busy.set(true);
