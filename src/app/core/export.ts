@@ -1,5 +1,5 @@
 import { esc } from './fmt';
-import { collection, doc, getDocs, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import { PREFIX } from '../meta';
 // مكتبات التصدير تُحمَّل عند الطلب فقط (import ديناميكي) حتى لا تثقل تحميل التطبيق على الهاتف.
@@ -192,22 +192,47 @@ export function backupCounts(f: BackupFile): { name: string; count: number }[] {
   return Object.entries(f.collections).map(([name, rows]) => ({ name, count: rows.length }));
 }
 
-/** استرجاع: بيكتب المستندات اللي في الملف فوق اللي موجود بنفس الرقم، ومش بيمسح أي حاجة تانية. */
+/** المجموعات المقفولة عن التعديل في القواعد (سجلات مالية/تاريخية) — الاسترجاع بيفتح لها نافذة مؤقتة. */
+export const RESTORE_LOCKED = ['sales', 'returns', 'stock_moves', 'cash_moves', 'cust_payments', 'supp_payments', 'balance_moves'];
+export const RESTORE_WINDOW_MINUTES = 15;
+
+/** بتفتح تصريح استرجاع للمدير لمدة محدودة، والقواعد بتسمح في النافذة دي بس بتعديل المجموعات المقفولة. */
+export async function openRestoreWindow(by: { id: string; name: string }) {
+  const now = new Date();
+  const until = new Date(now.getTime() + RESTORE_WINDOW_MINUTES * 60000);
+  await setDoc(doc(db, 'possys_meta', 'restore_window'), {
+    at: now.toISOString(), until: Timestamp.fromDate(until), byId: by.id, byName: by.name,
+  });
+  return { at: now, until };
+}
+
+export async function closeRestoreWindow() {
+  try { await deleteDoc(doc(db, 'possys_meta', 'restore_window')); } catch { /* النافذة بتقفل لوحدها بانتهاء الوقت */ }
+}
+
+/** الاسترجاع بيكتب المستندات اللي في الملف فوق اللي موجود بنفس الرقم، ومش بيمسح أي حاجة تانية.
+ *  كل مجموعة بتتحاول لوحدها: لو القواعد منعت واحدة، الباقي بيكمل والتقرير بيقول إيه اللي فشل. */
 export async function restoreAll(f: BackupFile, onProgress?: (done: number, total: number, name: string) => void) {
   if (!f || !f.collections || typeof f.collections !== 'object') throw new Error('الملف ليس نسخة احتياطية صالحة');
   const names = Object.keys(f.collections);
   let done = 0, written = 0;
+  const failed: { name: string; error: string; rows: number }[] = [];
   for (const name of names) {
     const rows = f.collections[name] ?? [];
-    for (let i = 0; i < rows.length; i += 400) {
-      const b = writeBatch(db);
-      for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
-      await b.commit();
-      written += Math.min(400, rows.length - i);
+    try {
+      for (let i = 0; i < rows.length; i += 400) {
+        const b = writeBatch(db);
+        for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
+        await b.commit();
+        written += Math.min(400, rows.length - i);
+      }
+    } catch (e) {
+      const msg = String((e as { message?: string })?.message ?? e);
+      failed.push({ name, error: msg.includes('permission') ? 'القواعد منعت التعديل' : msg, rows: rows.length });
     }
     onProgress?.(++done, names.length, name);
   }
-  return { collections: names.length, written };
+  return { collections: names.length, written, failed };
 }
 
 export function downloadText(name: string, text: string, type = 'application/json') {
