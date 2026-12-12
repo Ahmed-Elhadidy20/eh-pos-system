@@ -27,6 +27,33 @@ function staleChunkGuard() {
 }
 staleChunkGuard();
 
+/**
+ * حارس النسخة: بيقارن اسم ملف التطبيق المحمّل دلوقتي باللي في index.html على السيرفر.
+ * لو مختلف، يبقى فيه نشر جديد → نعمل تحديث مرة واحدة عشان ما نفضلش على نسخة قديمة
+ * (ده اللي كان بيخلي صفحات زي سجل التغييرات تبان فاضية والتنقل يعلّق).
+ */
+function versionGuard() {
+  if (typeof window === 'undefined') return;
+  const loaded = [...document.querySelectorAll('script[src]')].map((s) => (s as HTMLScriptElement).src).find((u) => /\/main-[A-Z0-9]+\.js/.test(u));
+  if (!loaded) return;
+  const loadedName = loaded.split('/').pop()!;
+  let busy = false;
+  const check = async () => {
+    if (busy || document.visibilityState === 'hidden') return;
+    busy = true;
+    try {
+      const res = await fetch('/?v=' + Date.now(), { cache: 'no-store' });
+      const html = await res.text();
+      const m = html.match(/main-[A-Z0-9]+\.js/);
+      if (m && m[0] !== loadedName) { location.reload(); return; }
+    } catch { /* الشبكة واقعة — نحاول تاني بعدين */ }
+    busy = false;
+  };
+  setInterval(check, 3 * 60_000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void check(); });
+}
+versionGuard();
+
 export const appConfig: ApplicationConfig = {
   providers: [provideBrowserGlobalErrorListeners(), provideRouter(routes, withHashLocation())],
 };
