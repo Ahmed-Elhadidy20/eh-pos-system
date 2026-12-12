@@ -232,19 +232,20 @@ export class Data {
 
   async addExpense(d: { date: string; category: string; amount: number; note: string; method: 'cash' | 'bank' | 'wallet' }) {
     const st = this.stamp(), m = this.me();
-    const id = await this.expenses.add({ date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method, paidBy: m.name });
-    audit('create', 'possys_expenses', id, { category: d.category, amount: round2(d.amount), method: d.method });
+    const id = await this.expenses.add({ date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method, paidBy: m.name }, undefined, { category: d.category, amount: round2(d.amount), method: d.method });
     return st;
   }
   async updateExpense(id: string, d: { date: string; category: string; amount: number; note: string; method: 'cash' | 'bank' | 'wallet' }) {
     const before = this.expenses.get(id);
-    await this.expenses.update(id, { date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method });
-    audit('update', 'possys_expenses', id, { from: { category: before?.category, amount: before?.amount }, to: { category: d.category, amount: round2(d.amount) } });
+    const changes: Record<string, unknown> = {};
+    if (before && before.category !== d.category) changes['البند'] = `${before.category} → ${d.category}`;
+    if (before && Number(before.amount) !== round2(d.amount)) changes['المبلغ'] = `${before.amount} → ${round2(d.amount)}`;
+    if (before && (before.note ?? '') !== (d.note ?? '')) changes['البيان'] = 'اتغيّر';
+    await this.expenses.update(id, { date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method }, changes);
   }
   async removeExpense(id: string) {
     const e = this.expenses.get(id);
-    await this.expenses.remove(id);
-    audit('delete', 'possys_expenses', id, { category: e?.category, amount: e?.amount });
+    await this.expenses.remove(id, { category: e?.category, amount: e?.amount });
   }
 
   async collectFromCustomer(c: Customer, amount: number, method: 'cash' | 'card', note: string) {
