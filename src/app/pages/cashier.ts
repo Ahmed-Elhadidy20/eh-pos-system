@@ -242,7 +242,7 @@ export class Cashier {
   protected pending = signal<null | (() => void)>(null);
   protected approveNote = signal('');
   protected approveFields: Field[] = [
-    { key: 'user', label: 'اسم مستخدم المدير', required: true, full: true },
+    { key: 'user', label: 'اسم مستخدم المدير أو بريده', required: true, full: true },
     { key: 'pass', label: 'كلمة المرور', type: 'password', required: true, full: true },
   ];
   protected maxDiscountPct = computed(() => Number(this.d.meta.get('maxDiscountPercent') ?? 10));
