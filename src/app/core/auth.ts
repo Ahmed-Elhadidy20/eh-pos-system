@@ -42,6 +42,8 @@ export class Auth {
   private unsubRole?: Unsubscribe;
   private waiters: (() => void)[] = [];
   private loggedIn = false;
+  /** آخر تسجيل دخول اتسجل في السجل — عشان ما يتكررش لو Firebase بعت الحالة مرتين ورا بعض. */
+  private lastLoginAudit = { uid: '', at: 0 };
 
   constructor() {
     Coll.can = (p) => this.can(p);
@@ -93,7 +95,12 @@ export class Auth {
         }
         const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
         this.profile.set(p); whoami.id = p.uid; whoami.name = p.name;
-        if (!this.loggedIn) { this.loggedIn = true; audit('login', 'possys_users', p.uid, { user: p.name, role: p.role }); }
+        const now = Date.now();
+        if (this.lastLoginAudit.uid !== p.uid || now - this.lastLoginAudit.at > 30000) {
+          this.lastLoginAudit = { uid: p.uid, at: now };
+          audit('login', 'possys_users', p.uid, { user: p.name, role: p.role });
+        }
+        this.loggedIn = true;
         if (!p.active) { this.set('inactive'); Coll.setReady(false); return; }
         this.unsubRole?.();
         if (p.role === 'admin') { this.set('in'); Coll.setReady(true); return; }
