@@ -38,14 +38,15 @@ service cloud.firestore {
     // عزل بيانات كل متجر: كل مستند بيخص متجر واحد (storeId)، وخريطة الأعضاء في possys_stores/{storeId}
     // هي اللي بتحدد مين يشوفه. أي حساب مش في الخريطة بياخد 403.
     function storeDocP(sid) { return /databases/$(database)/documents/possys_stores/$(sid); }
-    function memberP(sid) {
-      return okP() && sid is string && sid.size() > 0
-        && exists(storeDocP(sid))
-        && request.auth.uid in get(storeDocP(sid)).data.members;
-    }
     function hasStoreP() {
       return exists(/databases/$(database)/documents/possys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.keys().hasAny(['storeId'])
         && get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.storeId is string && get(/databases/$(database)/documents/possys_users/$(request.auth.uid)).data.storeId.size() > 0;
+    }
+    // عضو في المتجر حسب خريطة الأعضاء. وقبل ما مستند المتجر يتعمل (لحظة النشر الأولى) بنقبل
+    // أي حساب ليه متجر مسجّل، عشان النظام ما يقفش في الفترة بين النشر والترحيل.
+    function memberP(sid) {
+      return okP() && sid is string && sid.size() > 0
+        && (!exists(storeDocP(sid)) ? hasStoreP() : (request.auth.uid in get(storeDocP(sid)).data.members));
     }
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDocP(d) { return d.keys().hasAny(['storeId']) ? memberP(d.storeId) : (isOwner() || hasStoreP()); }
@@ -304,14 +305,15 @@ service cloud.firestore {
     // عزل بيانات كل متجر: كل مستند بيخص متجر واحد (storeId)، وخريطة الأعضاء في clinicsys_stores/{storeId}
     // هي اللي بتحدد مين يشوفه. أي حساب مش في الخريطة بياخد 403.
     function storeDocC(sid) { return /databases/$(database)/documents/clinicsys_stores/$(sid); }
-    function memberC(sid) {
-      return okC() && sid is string && sid.size() > 0
-        && exists(storeDocC(sid))
-        && request.auth.uid in get(storeDocC(sid)).data.members;
-    }
     function hasStoreC() {
       return exists(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)) && get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.keys().hasAny(['storeId'])
         && get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.storeId is string && get(/databases/$(database)/documents/clinicsys_users/$(request.auth.uid)).data.storeId.size() > 0;
+    }
+    // عضو في المتجر حسب خريطة الأعضاء. وقبل ما مستند المتجر يتعمل (لحظة النشر الأولى) بنقبل
+    // أي حساب ليه متجر مسجّل، عشان النظام ما يقفش في الفترة بين النشر والترحيل.
+    function memberC(sid) {
+      return okC() && sid is string && sid.size() > 0
+        && (!exists(storeDocC(sid)) ? hasStoreC() : (request.auth.uid in get(storeDocC(sid)).data.members));
     }
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDocC(d) { return d.keys().hasAny(['storeId']) ? memberC(d.storeId) : (isOwner() || hasStoreC()); }
