@@ -74,7 +74,7 @@ export class LoginPage {
   /** دخول سريع بحساب الزائر (ديمو) — حساب عرض بصلاحيات محدودة ومفيهوش أي بيانات حساسة. */
   async demoLogin() {
     this.busy.set(true); this.msg.set('');
-    try { await this.auth.login('demo', 'Demo2026!'); await this.router.navigateByUrl('/'); }
+    try { await this.auth.login('demo@ehpos.app', 'Demo2026!'); await this.router.navigateByUrl('/'); }
     catch (e) { this.msg.set(authMessage(e)); this.isErr.set(true); }
     this.busy.set(false);
   }
