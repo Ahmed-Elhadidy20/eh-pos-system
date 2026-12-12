@@ -60,10 +60,11 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           </div>
           <div class="sum">
             <div class="row"><span class="sp">المجموع</span><b>{{ money(subtotal()) }}</b></div>
-            <div class="row"><span class="sp">خصم (ج.م)</span><input class="input" style="width:110px" type="number" min="0" [value]="discount()" (input)="setDiscount($any($event.target).value)" /></div>
+            <div class="row"><span class="sp">خصم (ج.م)</span><input class="input" style="width:110px" type="number" min="0" [value]="effDiscount()" (input)="setDiscount($any($event.target).value)" /></div>
             @if (taxRate() > 0) { <div class="row"><span class="sp">ضريبة {{ taxRate() }}٪</span><b>{{ money(tax()) }}</b></div> }
             <div class="row total"><span class="sp">الإجمالي</span><b>{{ money(total()) }}</b></div>
           </div>
+          @if (canCredit()) {
           <div class="cust-box">
             @if (custSel(); as c) {
               <div class="cust-picked">
@@ -91,6 +92,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
               </div>
             }
           </div>
+          }
           <div class="row" style="gap:8px">
             <button class="btn success sp" style="padding:14px" [disabled]="!lines().length" (click)="pay()"><i class="ic ic-card"></i> دفع</button>
             <button class="btn" [disabled]="!lines().length" (click)="hold()"><i class="ic ic-clock"></i> تعليق</button>
@@ -114,13 +116,15 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           <div class="field"><label>نقدي (المستلم)</label><input class="input" type="number" min="0" [value]="p.cash" (input)="setP('cash', $any($event.target).value)" /></div>
           <div class="field"><label>بطاقة</label><input class="input" type="number" min="0" [value]="p.card" (input)="setP('card', $any($event.target).value)" /></div>
           <div class="field"><label>محفظة إلكترونية</label><input class="input" type="number" min="0" [value]="p.wallet" (input)="setP('wallet', $any($event.target).value)" /></div>
-          <div class="field"><label>آجل (على حساب العميل)</label><input class="input" type="number" min="0" [value]="p.credit" (input)="setP('credit', $any($event.target).value)" /></div>
-          <div class="field"><label>العميل</label>
-            <select class="select" (change)="custId.set($any($event.target).value)">
-              <option value="">بدون عميل</option>
-              @for (c of d.customers.items(); track c.id) { <option [value]="c.id" [selected]="custId() === c.id">{{ c.name }}</option> }
-            </select></div>
-          @if (p.credit > 0) {
+          @if (canCredit()) {
+            <div class="field"><label>آجل (على حساب العميل)</label><input class="input" type="number" min="0" [value]="p.credit" (input)="setP('credit', $any($event.target).value)" /></div>
+            <div class="field"><label>العميل</label>
+              <select class="select" (change)="custId.set($any($event.target).value)">
+                <option value="">بدون عميل</option>
+                @for (c of d.customers.items(); track c.id) { <option [value]="c.id" [selected]="custId() === c.id">{{ c.name }}</option> }
+              </select></div>
+          }
+          @if (canCredit() && p.credit > 0) {
             <div class="field" style="grid-column:1/-1">
               <label>اسم العميل (آجل)</label>
               <input #creditNameInput class="input" type="text" autocomplete="off" placeholder="اكتب اسم العميل — لو مش موجود هيتعمل تلقائي" (input)="onCreditName()" />
@@ -132,7 +136,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           <button class="btn sm" (click)="fill('cash')">الكل نقداً</button>
           <button class="btn sm" (click)="fill('card')">الكل بطاقة</button>
           <button class="btn sm" (click)="fill('wallet')">الكل محفظة</button>
-          <button class="btn sm" (click)="fill('credit')">الكل آجل</button>
+          @if (canCredit()) { <button class="btn sm" (click)="fill('credit')">الكل آجل</button> }
         </div>
         <div class="grid g-2" style="margin-bottom:6px">
           <div class="hint-box">المدفوع: {{ money(paidSum()) }}</div>
@@ -183,7 +187,9 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
 export class Cashier {
   protected d = inject(Data);
   private ui = inject(Ui);
-  private auth = inject(Auth);
+  protected auth = inject(Auth);
+  /** الآجل والعملاء بيتخفوا لمن مالوش صلاحية عملاء (زي زائر الديمو). */
+  protected canCredit = computed(() => this.auth.can('customers.view'));
   protected num = num; protected money = money;
   private scan = viewChild<ElementRef<HTMLInputElement>>('scan');
   protected q = signal('');
@@ -243,8 +249,10 @@ export class Cashier {
     return this.d.products.items().filter((p) => p.active && (!c || p.categoryId === c) && (!q || `${p.name} ${p.barcode} ${p.sku}`.toLowerCase().includes(q.replace(/^\d+\*/, ''))));
   });
   protected subtotal = computed(() => round2(sumBy(this.lines(), (l) => l.price * l.qty)));
-  protected tax = computed(() => round2(Math.max(0, this.subtotal() - this.discount()) * this.taxRate() / 100));
-  protected total = computed(() => round2(Math.max(0, this.subtotal() - this.discount()) + this.tax()));
+  /** الخصم الفعلي: لا يزيد أبداً عن المجموع، ولو السلة فاضية يرجع صفر تلقائياً. */
+  protected effDiscount = computed(() => (this.lines().length ? round2(Math.min(this.discount(), this.subtotal())) : 0));
+  protected tax = computed(() => round2(Math.max(0, this.subtotal() - this.effDiscount()) * this.taxRate() / 100));
+  protected total = computed(() => round2(Math.max(0, this.subtotal() - this.effDiscount()) + this.tax()));
   protected paidSum = computed(() => (this.pv(), round2(this.p.cash + this.p.card + this.p.wallet + this.p.credit)));
   protected remaining = computed(() => (this.pv(), round2(Math.max(0, this.total() - this.paidSum()))));
   protected change = computed(() => (this.pv(), round2(Math.max(0, this.paidSum() - this.total()))));
@@ -298,8 +306,7 @@ export class Cashier {
     if (!(q > 0)) return this.remove(l);
     if (!this.allowNeg() && q > l.stock) { this.ui.toast(`المتاح ${num(l.stock)} فقط`, 'err'); return; }
     this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: q } : x)));
-  }
-  remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); }
+  }  remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); if (!this.lines().length) this.discount.set(0); }
   setDiscount(v: string) { this.discount.set(Math.min(this.subtotal(), Math.max(0, Number(v) || 0))); }
   async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
   private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
@@ -339,11 +346,11 @@ export class Cashier {
           }
         }
       }
-      const r = await this.d.completeSale({ items, discount: this.discount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
+      const r = await this.d.completeSale({ items, discount: this.effDiscount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
       this.paying.set(false);
       this.ui.toast(`تم إصدار الفاتورة #${num(r.no)}`);
       if (this.autoPrint()) {
-        const sale = { no: r.no, at: new Date().toISOString(), cashierName: this.auth.profile()?.name ?? '', customerName: cust?.name ?? '', items, subtotal: this.subtotal(), discount: this.discount(), tax: this.tax(), total: r.total, cash: this.p.cash - this.change(), card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change() };
+        const sale = { no: r.no, at: new Date().toISOString(), cashierName: this.auth.profile()?.name ?? '', customerName: cust?.name ?? '', items, subtotal: this.subtotal(), discount: this.effDiscount(), tax: this.tax(), total: r.total, cash: this.p.cash - this.change(), card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change() };
         printReceipt(sale as any, this.d.meta.settings());
         if (this.d.meta.settings()['thermalAutoPrint']) {
           void printThermal(thermalPayload(sale as any, this.d.meta.settings()), String(this.d.meta.settings()['printAgentUrl'] ?? '')).catch((e) => this.ui.error(e));
