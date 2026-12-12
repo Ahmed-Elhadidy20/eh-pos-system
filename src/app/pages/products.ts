@@ -103,7 +103,7 @@ export class Products {
   }
   protected acts = computed<RowAction<Product>[]>(() => [
     ...(this.auth.can('products.edit') ? [
-      { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p }) },
+      { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p, price: Math.round(p.price * 100) / 100, cost: Math.round(p.cost * 100) / 100, priceWholesale: p.priceWholesale ? Math.round(p.priceWholesale * 100) / 100 : p.priceWholesale }) },
       { label: 'إيقاف', icon: '⛔', kind: 'danger' as const, show: (p: Product) => p.active, run: (p: Product) => this.setActive(p, false) },
       { label: 'تفعيل', icon: '✅', show: (p: Product) => !p.active, run: (p: Product) => this.setActive(p, true) },
     ] : []),
@@ -159,6 +159,10 @@ export class Products {
     try {
       const cur = this.form()!;
       const data: Record<string, any> = { ...v, active: cur['active'] ?? true };
+      // الأسعار بتتخزن بمنزلتين عشان ما تظهرش أرقام زي 8.100000381
+      for (const k of ['price', 'cost', 'priceWholesale', 'stock', 'minStock']) {
+        if (data[k] !== undefined && data[k] !== '' && data[k] !== null) data[k] = Math.round(Number(data[k]) * 100) / 100;
+      }
       if (cur['id']) {
         delete data['stock'];
         const before = this.d.products.get(cur['id']);
