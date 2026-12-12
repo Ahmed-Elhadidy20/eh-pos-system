@@ -123,7 +123,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           @if (p.credit > 0) {
             <div class="field" style="grid-column:1/-1">
               <label>اسم العميل (آجل)</label>
-              <input class="input" type="text" autocomplete="off" placeholder="اكتب اسم العميل — لو مش موجود هيتعمل تلقائي" [value]="creditName()" (input)="setCreditName($any($event.target).value)" />
+              <input #creditNameInput class="input" type="text" autocomplete="off" placeholder="اكتب اسم العميل — لو مش موجود هيتعمل تلقائي" (input)="onCreditName()" />
               <div class="muted small">لو الاسم جديد، النظام يعمل عميل بحد ائتماني {{ money(autoCreditLimit) }} ج.م تقدر تعدّله من صفحة العملاء.</div>
             </div>
           }
@@ -193,8 +193,10 @@ export class Cashier {
   protected paying = signal(false);
   protected busy = signal(false);
   protected custId = signal('');
-  protected creditName = signal('');
+  protected creditNameEl = viewChild<ElementRef<HTMLInputElement>>('creditNameInput');
   protected readonly autoCreditLimit = 5000;
+  private typedName() { return (this.creditNameEl()?.nativeElement.value ?? '').trim(); }
+  onCreditName() { this.pv.update((x) => x + 1); }
   protected cq = signal('');
   protected cOpen = signal(false);
   protected newCust = signal(false);
@@ -205,11 +207,11 @@ export class Cashier {
   protected custSel = computed(() => this.d.customers.get(this.custId()));
   /** عميل مطابق للاسم المكتوب في خانة الآجل (مقارنة مرنة: مسافات وحالة الحروف) */
   protected creditMatch = computed(() => {
-    const n = normName(this.creditName());
+    this.pv();
+    const n = normName(this.typedName());
     if (!n) return undefined;
     return this.d.customers.items().find((c) => normName(c.name) === n);
   });
-  setCreditName(v: string) { this.creditName.set(v); this.pv.update((x) => x + 1); }
   protected custMatches = computed(() => {
     const q = this.cq().trim().toLowerCase();
     if (q.length < 2) return [];
@@ -252,7 +254,7 @@ export class Cashier {
     if (this.remaining() > 0) return 'المبلغ المدفوع أقل من الإجمالي';
     if (this.change() > this.p.cash + 0.001) return 'الباقي أكبر من النقدية المستلمة';
     if (this.p.credit > 0) {
-      const typed = this.creditName().trim();
+      const typed = this.typedName();
       const target = this.creditMatch() ?? cust;
       if (!target) {
         if (!typed) return 'اكتب اسم العميل في خانة «اسم العميل (آجل)» أو اختاره من القائمة';
@@ -300,7 +302,7 @@ export class Cashier {
   remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); }
   setDiscount(v: string) { this.discount.set(Math.min(this.subtotal(), Math.max(0, Number(v) || 0))); }
   async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
-  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); this.creditName.set(''); this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
+  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
 
   hold() {
     const h: Held = { id: Date.now(), at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), lines: this.lines(), discount: this.discount(), customerId: this.custId() };
@@ -323,7 +325,7 @@ export class Cashier {
       const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
       let cust: Customer | undefined = this.d.customers.get(this.custId());
       if (this.p.credit > 0) {
-        const typed = this.creditName().trim();
+        const typed = this.typedName();
         if (typed) {
           const found = this.creditMatch();
           if (found) { cust = found; this.custId.set(found.id); }
