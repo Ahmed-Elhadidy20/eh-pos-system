@@ -8,6 +8,8 @@ import { Auth } from '../core/auth';
 interface Line { productId: string; name: string; price: number; cost: number; qty: number; stock: number; unit: string }
 interface Held { id: number; at: string; lines: Line[]; discount: number; customerId: string }
 const HELD_KEY = 'possys.held';
+/** تطبيع اسم العميل للمقارنة: توحيد المسافات وحالة الحروف */
+const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase().replace(/\s+/g, ' ');
 
 @Component({
   selector: 'app-cashier',
@@ -118,6 +120,13 @@ const HELD_KEY = 'possys.held';
               <option value="">بدون عميل</option>
               @for (c of d.customers.items(); track c.id) { <option [value]="c.id" [selected]="custId() === c.id">{{ c.name }}</option> }
             </select></div>
+          @if (p.credit > 0) {
+            <div class="field" style="grid-column:1/-1">
+              <label>اسم العميل (آجل)</label>
+              <input class="input" type="text" autocomplete="off" placeholder="اكتب اسم العميل — لو مش موجود هيتعمل تلقائي" [value]="creditName()" (input)="setCreditName($any($event.target).value)" />
+              <div class="muted small">لو الاسم جديد، النظام يعمل عميل بحد ائتماني {{ money(autoCreditLimit) }} ج.م تقدر تعدّله من صفحة العملاء.</div>
+            </div>
+          }
         </div>
         <div class="row" style="margin:10px 0;flex-wrap:wrap;gap:6px">
           <button class="btn sm" (click)="fill('cash')">الكل نقداً</button>
@@ -184,6 +193,8 @@ export class Cashier {
   protected paying = signal(false);
   protected busy = signal(false);
   protected custId = signal('');
+  protected creditName = signal('');
+  protected readonly autoCreditLimit = 5000;
   protected cq = signal('');
   protected cOpen = signal(false);
   protected newCust = signal(false);
@@ -192,6 +203,13 @@ export class Cashier {
     { key: 'phone', label: 'رقم الهاتف', type: 'tel', required: true, full: true },
   ];
   protected custSel = computed(() => this.d.customers.get(this.custId()));
+  /** عميل مطابق للاسم المكتوب في خانة الآجل (مقارنة مرنة: مسافات وحالة الحروف) */
+  protected creditMatch = computed(() => {
+    const n = normName(this.creditName());
+    if (!n) return undefined;
+    return this.d.customers.items().find((c) => normName(c.name) === n);
+  });
+  setCreditName(v: string) { this.creditName.set(v); this.pv.update((x) => x + 1); }
   protected custMatches = computed(() => {
     const q = this.cq().trim().toLowerCase();
     if (q.length < 2) return [];
@@ -234,9 +252,15 @@ export class Cashier {
     if (this.remaining() > 0) return 'المبلغ المدفوع أقل من الإجمالي';
     if (this.change() > this.p.cash + 0.001) return 'الباقي أكبر من النقدية المستلمة';
     if (this.p.credit > 0) {
-      if (!cust) return 'اختر العميل للبيع الآجل';
-      if (cust.creditLimit <= 0) return 'هذا العميل غير مسموح له بالآجل (الحد الائتماني صفر)';
-      if (cust.balance + this.p.credit > cust.creditLimit) return `يتجاوز الحد الائتماني (${money(cust.creditLimit)}) ، الرصيد الحالي ${money(cust.balance)}`;
+      const typed = this.creditName().trim();
+      const target = this.creditMatch() ?? cust;
+      if (!target) {
+        if (!typed) return 'اكتب اسم العميل في خانة «اسم العميل (آجل)» أو اختاره من القائمة';
+        if (this.p.credit > this.autoCreditLimit) return `العميل الجديد «${typed}» هياخد حد ائتماني ${money(this.autoCreditLimit)} ج.م — قلّل مبلغ الآجل أو أضِف العميل من صفحة العملاء بحد أعلى`;
+        return '';
+      }
+      if (target.creditLimit <= 0) return `هذا العميل غير مسموح له بالآجل (الحد الائتماني صفر) — عدّل حدّه من صفحة العملاء`;
+      if (target.balance + this.p.credit > target.creditLimit) return `يتجاوز الحد الائتماني (${money(target.creditLimit)}) ، الرصيد الحالي ${money(target.balance)}`;
     }
     return '';
   });
@@ -276,7 +300,7 @@ export class Cashier {
   remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); }
   setDiscount(v: string) { this.discount.set(Math.min(this.subtotal(), Math.max(0, Number(v) || 0))); }
   async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
-  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); this.cOpen.set(false); this.scan()?.nativeElement.focus(); }
+  private reset() { this.lines.set([]); this.discount.set(0); this.custId.set(''); this.cq.set(''); this.creditName.set(''); this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
 
   hold() {
     const h: Held = { id: Date.now(), at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), lines: this.lines(), discount: this.discount(), customerId: this.custId() };
@@ -297,7 +321,22 @@ export class Cashier {
     this.busy.set(true);
     try {
       const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
-      const cust: Customer | undefined = this.d.customers.get(this.custId());
+      let cust: Customer | undefined = this.d.customers.get(this.custId());
+      if (this.p.credit > 0) {
+        const typed = this.creditName().trim();
+        if (typed) {
+          const found = this.creditMatch();
+          if (found) { cust = found; this.custId.set(found.id); }
+          else if (cust) { /* عميل مختار من القائمة بالفعل — نحترم اختياره */ }
+          else {
+            const base = { name: typed, phone: '', address: '', creditLimit: this.autoCreditLimit, balance: 0, notes: 'أُنشئ تلقائياً من نافذة الدفع (آجل)' };
+            const id = await this.d.customers.add(base);
+            cust = ({ id, ...base } as unknown) as Customer;
+            this.custId.set(id);
+            this.ui.toast(`تم إنشاء العميل «${typed}» بحد ائتماني ${money(this.autoCreditLimit)} ج.م`);
+          }
+        }
+      }
       const r = await this.d.completeSale({ items, discount: this.discount(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
       this.paying.set(false);
       this.ui.toast(`تم إصدار الفاتورة #${num(r.no)}`);
