@@ -1,11 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Data } from '../data';
 import { Meta } from '../core/meta-store';
+import { num } from '../core/fmt';
 import { printThermal } from '../receipt';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
 import { shrinkImage } from '../core/img';
 import { backupAll, backupCounts, downloadText, restoreAll, stampName, type BackupFile } from '../core/export';
+import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type SnapshotMeta } from '../core/autobackup';
 
 @Component({
   selector: 'app-settings',
@@ -40,6 +42,12 @@ import { backupAll, backupCounts, downloadText, restoreAll, stampName, type Back
       </p>
       @if (lastBackup()) { <div class="hint-box small" style="margin-bottom:8px">آخر نسخة احتياطية: {{ lastBackup() }}</div> }
       @else { <div class="warn-box small" style="margin-bottom:8px">مافيش نسخة احتياطية متاخدة من الجهاز ده لسه — خُد نسخة النهارده.</div> }
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="chip">آخر نسخة تلقائية: {{ autoAt() || 'لسه' }}</span>
+        <span class="chip">{{ num(snaps().length) }} نسخة محفوظة على الجهاز</span>
+        <button class="btn sm" [disabled]="autoBusy()" (click)="backupNow()">{{ autoBusy() ? 'جارٍ…' : 'نسخة تلقائية الآن' }}</button>
+        @if (snaps().length) { <button class="btn sm" (click)="downloadAuto(snaps()[0].day)">تنزيل آخر نسخة تلقائية</button> }
+      </div>
       <div class="row" style="gap:8px;flex-wrap:wrap">
         <button class="btn primary" [disabled]="busy()" (click)="backup()"><i class="ic ic-download"></i> تنزيل نسخة احتياطية</button>
         <label class="btn" style="cursor:pointer" [class.disabled]="busy()">استرجاع من ملف<input type="file" accept="application/json,.json" style="display:none" (change)="pickRestore($event)" /></label>
@@ -67,6 +75,26 @@ export class Settings {
   private data = inject(Data);
   private auth = inject(Auth);
   protected busy = signal(false);
+  protected num = num;
+  protected autoAt = signal(lastAutoBackupAt() ? new Date(lastAutoBackupAt()).toLocaleString('ar-EG') : '');
+  protected snaps = signal<SnapshotMeta[]>([]);
+  protected autoBusy = signal(false);
+  constructor() { void this.refreshSnaps(); }
+  private async refreshSnaps() { try { this.snaps.set(await listSnapshots()); } catch { this.snaps.set([]); } }
+  async backupNow() {
+    this.autoBusy.set(true);
+    try {
+      const s = await runAutoBackup(true);
+      this.autoAt.set(new Date(s.at).toLocaleString('ar-EG'));
+      await this.refreshSnaps();
+      this.ui.toast(`تم إنشاء نسخة احتياطية (${s.rows} سجل)`);
+    } catch (e) { this.ui.error(e); }
+    this.autoBusy.set(false);
+  }
+  async downloadAuto(day: string) {
+    if (!(await downloadSnapshot(day))) return this.ui.toast('النسخة مش موجودة', 'err');
+    this.ui.toast('تم تنزيل النسخة');
+  }
   protected lastBackup = signal<string>((() => { const v = localStorage.getItem('possys.lastBackup'); return v ? new Date(v).toLocaleString('ar-EG') : ''; })());
   protected prog = signal<{ done: number; total: number; name: string } | null>(null);
 
