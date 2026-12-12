@@ -13,6 +13,7 @@ interface Entry { id: string; at: string; atShort: string; byName: string; actio
         <input class="input" style="max-width:280px" placeholder="ابحث باسم المستخدم أو السجل" [value]="q()" (input)="q.set($any($event.target).value)" />
       </div>
       <p class="muted small" style="margin-bottom:10px">آخر 500 عملية. السجل للإضافة فقط: مفيش تعديل ولا حذف من التطبيق.</p>
+      @if (err()) { <div class="warn-box" style="margin-bottom:10px">تعذر تحميل السجل: {{ err() }}</div> }
       <div class="table-wrap"><table>
         <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>السجل</th><th>التفاصيل</th></tr></thead>
         <tbody>
@@ -29,6 +30,7 @@ interface Entry { id: string; at: string; atShort: string; byName: string; actio
 })
 export class Audit {
   protected all = signal<Entry[]>([]);
+  protected err = signal('');
   protected q = signal('');
   protected rows = computed(() => {
     const t = this.q().trim();
@@ -37,12 +39,25 @@ export class Audit {
   });
   constructor() { void this.load(); }
   private async load() {
-    const snap = await getDocs(query(collection(db, 'possys_audit'), orderBy('at', 'desc'), limit(500)));
-    this.all.set(snap.docs.map((d) => {
-      const v = d.data() as Record<string, unknown>;
-      const at = String(v['at'] ?? '');
-      return { id: d.id, at, atShort: at.slice(0, 16).replace('T', ' '), byName: String(v['byName'] ?? ''), action: String(v['action'] ?? ''), entity: String(v['entity'] ?? ''), entityId: String(v['entityId'] ?? ''), details: (v['details'] as Record<string, unknown>) ?? {} };
-    }));
+    try {
+      let docs;
+      try {
+        docs = (await getDocs(query(collection(db, 'possys_audit'), orderBy('at', 'desc'), limit(500)))).docs;
+      } catch {
+        // لو الترتيب على الخادم محتاج فهرس، بنجيب المجموعة وبنرتّبها هنا
+        docs = (await getDocs(collection(db, 'possys_audit'))).docs;
+      }
+      const rows = docs.map((d) => {
+        const v = d.data() as Record<string, unknown>;
+        const at = String(v['at'] ?? '');
+        return { id: d.id, at, atShort: at.slice(0, 16).replace('T', ' '), byName: String(v['byName'] ?? ''), action: String(v['action'] ?? ''), entity: String(v['entity'] ?? ''), entityId: String(v['entityId'] ?? ''), details: (v['details'] as Record<string, unknown>) ?? {} };
+      });
+      rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+      this.all.set(rows.slice(0, 500));
+      this.err.set('');
+    } catch (e) {
+      this.err.set((e as Error)?.message ?? 'خطأ غير متوقع');
+    }
   }
   protected act(a: string) { return a === 'create' ? 'إضافة' : a === 'update' ? 'تعديل' : a === 'delete' ? 'حذف' : a; }
   protected ent(e: string) { return (e || '').replace('possys_', ''); }
