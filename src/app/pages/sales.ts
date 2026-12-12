@@ -1,13 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Auth } from '../core/auth';
 import { addDays, dateAr, dateTimeAr, dayKey, money, num, sumBy } from '../core/fmt';
-import { AppTable, Modal, Ui, type Col, type RowAction } from '../core/ui';
+import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from '../core/ui';
 import { Data, type Sale } from '../data';
 import { printReceipt, printReturn, printThermal, thermalPayload } from '../receipt';
 
 @Component({
   selector: 'app-sales',
-  imports: [AppTable, Modal],
+  imports: [AppTable, Modal, AppForm],
   template: `
     <div class="card">
       <div class="page-head"><h2>سجل المبيعات</h2></div>
@@ -63,6 +63,13 @@ import { printReceipt, printReturn, printThermal, thermalPayload } from '../rece
           <button class="btn success" [disabled]="!retAmount() || busy()" (click)="confirmReturn()">تأكيد المرتجع</button>
           <button class="btn" (click)="ret.set(null)">إلغاء</button>
         </div>
+      </app-modal>
+    }
+
+    @if (approveOpen()) {
+      <app-modal title="موافقة المدير على المرتجع" width="440px" (closed)="approveOpen.set(false)">
+        <div class="warn-box small" style="margin-bottom:10px">مرتجع بقيمة {{ money(retAmount()) }} محتاج موافقة مدير قبل التنفيذ.</div>
+        <app-form [fields]="approveFields" submitLabel="موافقة وتنفيذ المرتجع" [busy]="busy()" (save)="approve($event)" (cancel)="approveOpen.set(false)" />
       </app-modal>
     }
   `,
@@ -122,8 +129,32 @@ export class Sales {
     const ratio = r.sale.subtotal ? (r.sale.subtotal - r.sale.discount) / r.sale.subtotal : 1;
     return Math.round(sumBy(r.lines, (l) => l.qty * l.item.price) * ratio * 100) / 100;
   });
+  protected approveOpen = signal(false);
+  protected approvedBy = signal('');
+  protected approveFields: Field[] = [
+    { key: 'user', label: 'اسم مستخدم المدير', required: true, full: true },
+    { key: 'pass', label: 'كلمة المرور', type: 'password', required: true, full: true },
+  ];
+  /** المرتجع بيخرّج فلوس وبضاعة — لازم موافقة مدير إلا لو المستخدم عنده صلاحية returns.override. */
+  protected needsApproval = computed(() => !!this.ret() && !this.auth.can('returns.override') && this.d.meta.get('returnApproval') !== false);
+
   async confirmReturn() {
-    const r = this.ret()!;
+    if (this.needsApproval()) { this.approveOpen.set(true); return; }
+    await this.doReturn();
+  }
+  async approve(v: Record<string, any>) {
+    this.busy.set(true);
+    try {
+      const name = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
+      this.approvedBy.set(name);
+      this.approveOpen.set(false);
+      this.ui.toast('تمت الموافقة بواسطة ' + name);
+      await this.doReturn();
+    } catch (e) { this.ui.error(e); }
+    this.busy.set(false);
+  }
+  private async doReturn() {
+    const r = this.ret(); if (!r) return;
     this.busy.set(true);
     try {
       const res = await this.d.returnItems(r.sale, r.lines.map((l) => ({ item: l.item, qty: l.qty })), r.method);
