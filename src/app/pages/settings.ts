@@ -180,7 +180,7 @@ export class Settings {
       const store = (this.auth.profile() as unknown as Record<string, unknown> | null)?.['storeName'];
       const res = await setupStore(String(store ?? 'المتجر'), whoami.id, whoami.name);
       const total = Object.values(res.stamped).reduce((n, c) => n + c, 0);
-      const msg = `تم تجهيز العزل: ${num(total)} سجل اتختم بالمتجر ${res.storeId}` + (res.failed.length ? ` — ${res.failed.length} مجموعة القواعد منعتها: ${res.failed.join('، ')}` : '');
+      const msg = `تم تجهيز العزل: ${num(total)} سجل اتختم بالمتجر ${res.storeId}` + (res.storeDoc ? '' : ' — مستند المتجر محتاج القواعد الجديدة') + (res.failed.length ? ` — ${res.failed.length} مجموعة القواعد منعتها: ${res.failed.join('، ')}` : '');
       res.failed.length ? this.ui.error(msg) : this.ui.toast(msg);
       audit('تجهيز عزل المتجر', 'store', res.storeId, { stamped: total, failed: res.failed });
     } catch (e) { this.ui.error(e); }
