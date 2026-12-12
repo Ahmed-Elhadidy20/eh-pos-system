@@ -1,44 +1,104 @@
 import { Component, computed, signal } from '@angular/core';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../core/firebase';
+import { AppTable, type Col } from '../core/ui';
 
-interface Entry { id: string; at: string; atShort: string; byName: string; action: string; entity: string; entityId: string; details: Record<string, unknown> }
+interface Entry { id: string; at: string; atAr: string; byName: string; action: string; entity: string; entityId: string; details: Record<string, unknown>; summary: string }
+
+const ACTIONS: Record<string, string> = {
+  create: 'إضافة', update: 'تعديل', delete: 'حذف', login: 'دخول', logout: 'خروج',
+  open: 'فتح وردية', close: 'إغلاق وردية', return: 'مرتجع', collect: 'تحصيل', pay: 'سداد',
+};
+const ENTITIES: Record<string, string> = {
+  products: 'المنتجات', categories: 'الأقسام', customers: 'العملاء', suppliers: 'الموردون',
+  sales: 'المبيعات', returns: 'المرتجعات', purchases: 'المشتريات', shifts: 'الورديات',
+  cash_moves: 'حركة الدرج', cust_payments: 'تحصيل عملاء', supp_payments: 'سداد موردين',
+  expenses: 'المصروفات', users: 'المستخدمون', roles: 'الأدوار', settings: 'الإعدادات',
+  stock_moves: 'حركة المخزون', audit: 'السجل',
+};
+
+/** توقيت القاهرة — السجل بيتخزن بتوقيت UTC، ولازم يتعرض بتوقيت المتجر. */
+const cairo = (iso: string) => {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso.slice(0, 16).replace('T', ' ');
+  try {
+    return new Intl.DateTimeFormat('ar-EG', {
+      timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hour12: false,
+    }).format(d);
+  } catch { return d.toISOString().slice(0, 16).replace('T', ' '); }
+};
 
 /** سجل التغييرات: كل كتابة في النظام بتتسجل هنا (إضافة فقط، مفيش تعديل ولا حذف). */
 @Component({
   selector: 'app-audit',
+  imports: [AppTable],
   template: `
     <div class="card">
-      <div class="page-head"><h2>سجل التغييرات</h2>
-        <input class="input" style="max-width:280px" placeholder="ابحث باسم المستخدم أو السجل" [value]="q()" (input)="q.set($any($event.target).value)" />
+      <div class="page-head"><h2>سجل التغييرات</h2></div>
+      <div class="toolbar" style="margin:10px 0;flex-wrap:wrap">
+        <input class="input" style="max-width:230px" placeholder="بحث بالمستخدم أو السجل" [value]="q()" (input)="q.set($any($event.target).value)" />
+        <select class="select" style="max-width:170px" (change)="action.set($any($event.target).value)">
+          <option value="">كل العمليات</option>
+          @for (a of actionOptions; track a.v) { <option [value]="a.v" [selected]="action() === a.v">{{ a.l }}</option> }
+        </select>
+        <select class="select" style="max-width:170px" (change)="entity.set($any($event.target).value)">
+          <option value="">كل السجلات</option>
+          @for (e of entityOptions; track e.v) { <option [value]="e.v" [selected]="entity() === e.v">{{ e.l }}</option> }
+        </select>
+        <label class="small muted">من</label><input class="input" style="width:150px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
+        <label class="small muted">إلى</label><input class="input" style="width:150px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
+        <button class="btn sm" (click)="clearFilters()">مسح الفلاتر</button>
       </div>
-      <p class="muted small" style="margin-bottom:10px">آخر 500 عملية. السجل للإضافة فقط: مفيش تعديل ولا حذف من التطبيق.</p>
+      <p class="muted small" style="margin-bottom:10px">آخر ٥٠٠ عملية · التوقيت بتوقيت القاهرة · السجل للإضافة فقط: مفيش تعديل ولا حذف من التطبيق.</p>
       @if (err()) { <div class="warn-box" style="margin-bottom:10px">تعذر تحميل السجل: {{ err() }}</div> }
-      <div class="table-wrap"><table>
-        <thead><tr><th>الوقت</th><th>المستخدم</th><th>العملية</th><th>السجل</th><th>التفاصيل</th></tr></thead>
-        <tbody>
-          @for (e of rows(); track e.id) {
-            <tr>
-              <td>{{ e.atShort }}</td><td>{{ e.byName }}</td><td>{{ act(e.action) }}</td><td>{{ ent(e.entity) }}</td>
-              <td class="muted small">{{ sum(e) }}</td>
-            </tr>
-          } @empty { <tr><td colspan="5" class="empty">لا توجد حركات مسجلة بعد</td></tr> }
-        </tbody>
-      </table></div>
+      @if (loading()) {
+        <div class="loading-row"><span class="spinner sm"></span> جارٍ تحميل السجل…</div>
+      } @else {
+        <app-table [rows]="rows()" [cols]="cols" [searchable]="false" csv="audit-log" [title]="'سجل التغييرات'" [pageSize]="25" />
+      }
     </div>
   `,
+  styles: [`
+    .loading-row { display: flex; align-items: center; gap: 10px; padding: 26px 6px; color: var(--muted); font-size: 14px; }
+    .spinner.sm { width: 16px; height: 16px; border-width: 2px; }
+  `],
 })
 export class Audit {
   protected all = signal<Entry[]>([]);
+  protected loading = signal(true);
   protected err = signal('');
   protected q = signal('');
+  protected action = signal('');
+  protected entity = signal('');
+  protected from = signal('');
+  protected to = signal('');
+  protected actionOptions = Object.entries(ACTIONS).map(([v, l]) => ({ v, l }));
+  protected entityOptions = Object.entries(ENTITIES).map(([v, l]) => ({ v, l }));
   protected rows = computed(() => {
-    const t = this.q().trim();
-    if (!t) return this.all();
-    return this.all().filter((e) => (e.byName + ' ' + e.entity + ' ' + e.entityId).includes(t));
+    const t = this.q().trim().toLowerCase();
+    const a = this.action(), e = this.entity(), f = this.from(), to = this.to();
+    return this.all().filter((x) => {
+      if (a && x.action !== a) return false;
+      if (e && x.entity !== e) return false;
+      const day = x.at.slice(0, 10);
+      if (f && day < f) return false;
+      if (to && day > to) return false;
+      if (!t) return true;
+      return (x.byName + ' ' + x.entity + ' ' + x.entityId + ' ' + x.summary).toLowerCase().includes(t);
+    });
   });
+  protected cols: Col<any>[] = [
+    { label: 'الوقت', val: (x) => x.atAr, raw: (x) => x.at },
+    { label: 'المستخدم', val: (x) => x.byName || '—' },
+    { label: 'العملية', val: (x) => this.act(x.action), raw: (x) => this.act(x.action) },
+    { label: 'السجل', val: (x) => this.ent(x.entity), raw: (x) => this.ent(x.entity) },
+    { label: 'التفاصيل', val: (x) => x.summary },
+  ];
   constructor() { void this.load(); }
+  clearFilters() { this.q.set(''); this.action.set(''); this.entity.set(''); this.from.set(''); this.to.set(''); }
   private async load() {
+    this.loading.set(true);
     try {
       let docs;
       try {
@@ -50,7 +110,14 @@ export class Audit {
       const rows = docs.map((d) => {
         const v = d.data() as Record<string, unknown>;
         const at = String(v['at'] ?? '');
-        return { id: d.id, at, atShort: at.slice(0, 16).replace('T', ' '), byName: String(v['byName'] ?? ''), action: String(v['action'] ?? ''), entity: String(v['entity'] ?? ''), entityId: String(v['entityId'] ?? ''), details: (v['details'] as Record<string, unknown>) ?? {} };
+        const details = (v['details'] as Record<string, unknown>) ?? {};
+        const entity = String(v['entity'] ?? '');
+        const entry: Entry = {
+          id: d.id, at, atAr: cairo(at), byName: String(v['byName'] ?? ''),
+          action: String(v['action'] ?? ''), entity, entityId: String(v['entityId'] ?? ''), details, summary: '',
+        };
+        entry.summary = this.sum(entry);
+        return entry;
       });
       rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
       this.all.set(rows.slice(0, 500));
@@ -58,17 +125,16 @@ export class Audit {
     } catch (e) {
       this.err.set((e as Error)?.message ?? 'خطأ غير متوقع');
     }
+    this.loading.set(false);
   }
-  protected act(a: string) {
-    const m: Record<string, string> = { create: 'إضافة', update: 'تعديل', delete: 'حذف', login: 'دخول', logout: 'خروج', open: 'فتح وردية', close: 'إغلاق وردية', return: 'مرتجع', collect: 'تحصيل' };
-    return m[a] ?? a;
-  }
-  protected ent(e: string) { return (e || '').replace('possys_', ''); }
+  protected act(a: string) { return ACTIONS[a] ?? a; }
+  protected ent(e: string) { return ENTITIES[(e || '').replace('possys_', '')] ?? (e || '').replace('possys_', ''); }
+  /** تفاصيل مقروءة، ولو الحركة ملهاش تفاصيل بنعرض رقم السجل عشان تفضل قابلة للتتبع. */
   protected sum(e: Entry) {
     const d = e.details || {};
-    const k = Object.keys(d);
-    if (!k.length) return '';
-    const fmt = (v: unknown) => (v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([a, b]) => a + ' ' + b).join(', ') : String(v));
-    return k.map((x) => x + ': ' + fmt(d[x])).join(' · ');
+    const keys = Object.keys(d);
+    if (!keys.length) return e.entityId ? `سجل #${e.entityId.slice(-6)}` : '—';
+    const fmt = (v: unknown) => (v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([a, b]) => a + ' ' + b).join('، ') : String(v));
+    return keys.map((k) => k + ': ' + fmt(d[k])).join(' · ');
   }
 }
