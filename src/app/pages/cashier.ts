@@ -381,7 +381,8 @@ export class Cashier {
   }
   /** باركود الميزان: ١٣ رقم بيبدأ بـ2 — أول ٥ أرقام كود الصنف، والخمسة اللي بعدهم الوزن بالجرام. */
   private scaleLine(raw: string): { product: Product; qty: number } | null {
-    if (!/^2\d{12}$/.test(raw)) return null;
+    // باركود الميزان بييجي ١٢ أو ١٣ رقم حسب الميزان (آخر رقم ممكن يكون رقم تحقق)
+    if (!/^2\d{11,12}$/.test(raw)) return null;
     const plu = raw.slice(1, 6);
     const grams = Number(raw.slice(6, 11));
     if (!(grams > 0)) return null;
