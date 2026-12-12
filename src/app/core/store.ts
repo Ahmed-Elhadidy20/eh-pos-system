@@ -62,10 +62,12 @@ export class Coll<T extends Base> {
   start() {
     if (this.unsub) return;
     if (this.perm && !Coll.can(this.perm)) { this.loaded.set(true); return; }
-    let q = query(collection(db, this.name));
+    // عزل المتجر: القواعد على السيرفر بتطلب إن كل استعلام يكون مقيّد بالمتجر، فبنفلتر بنفس المعرّف.
+    const scoped = currentStore.id ? [where('storeId', '==', currentStore.id)] : [];
+    let q = query(collection(db, this.name), ...scoped);
     if (this.since) {
       const d = new Date(); d.setDate(d.getDate() - this.since.days);
-      q = query(collection(db, this.name), where(this.since.field, '>=', d.toISOString().slice(0, 10)));
+      q = query(collection(db, this.name), ...scoped, where(this.since.field, '>=', d.toISOString().slice(0, 10)));
     }
     this.unsub = onSnapshot(
       q,
