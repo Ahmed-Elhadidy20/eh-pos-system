@@ -223,7 +223,7 @@ void DEFAULT_ROLES;
       <app-table [rows]="rows()" [cols]="cols" [actions]="acts()" csv="expenses" [title]="'المصروفات'" placeholder="بحث بالبند أو البيان…" [searchKeys]="key" />
     </div>
     @if (form(); as f) {
-      <app-modal title="مصروف جديد" width="480px" (closed)="form.set(null)">
+      <app-modal [title]="editId() ? 'تعديل مصروف' : 'مصروف جديد'" width="480px" (closed)="form.set(null); editId.set('')">
         <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="save($event)" (cancel)="form.set(null)" />
       </app-modal>
     }
@@ -256,8 +256,11 @@ export class Expenses {
     { label: 'سجّله', val: (e) => e.paidBy },
   ];
   protected acts = computed<RowAction<Expense>[]>(() => this.auth.can('expenses.manage') ? [
+    { label: 'تعديل', icon: '✏️', run: (e: Expense) => this.edit(e) },
     { label: 'حذف', icon: '🗑', kind: 'danger' as const, run: (e: Expense) => this.del(e) },
   ] : []);
+  protected editId = signal('');
+  edit(e: Expense) { this.editId.set(e.id); this.form.set({ date: e.date, category: e.category, amount: e.amount, note: e.note, method: e.method }); }
   protected fields = computed<Field[]>(() => {
     const cats = String(this.d.meta.get('expenseCategories') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     return [
@@ -269,14 +272,18 @@ export class Expenses {
     ];
   });
   openNew() {
+    this.editId.set('');
     const cats = String(this.d.meta.get('expenseCategories') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     this.form.set({ date: dayKey(), category: cats[0] ?? 'أخرى', amount: 0, method: 'cash', note: '' });
   }
   async save(v: Record<string, any>) {
     this.busy.set(true);
+    const payload = { date: String(v['date']), category: String(v['category']), amount: Number(v['amount']) || 0, note: String(v['note'] ?? ''), method: (v['method'] as 'cash' | 'bank' | 'wallet') ?? 'cash' };
     try {
-      await this.d.addExpense({ date: String(v['date']), category: String(v['category']), amount: Number(v['amount']) || 0, note: String(v['note'] ?? ''), method: (v['method'] as 'cash' | 'bank' | 'wallet') ?? 'cash' });
-      this.form.set(null); this.ui.toast('تم تسجيل المصروف');
+      if (this.editId()) { await this.d.updateExpense(this.editId(), payload); this.ui.toast('تم تعديل المصروف'); }
+      else { await this.d.addExpense(payload); this.ui.toast('تم تسجيل المصروف'); }
+      this.editId.set('');
+      this.form.set(null);
     } catch (e) { this.ui.error(e); }
     this.busy.set(false);
   }
