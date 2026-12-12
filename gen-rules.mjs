@@ -53,6 +53,20 @@ for (const s of cfg.systems) {
         && exists(/databases/$(database)/documents/${p}_meta/restore_window)
         && get(/databases/$(database)/documents/${p}_meta/restore_window).data.until > request.time;
     }
+    // عزل بيانات كل متجر: كل مستند بيخص متجر واحد (storeId)، وخريطة الأعضاء في ${p}_stores/{storeId}
+    // هي اللي بتحدد مين يشوفه. أي حساب مش في الخريطة بياخد 403.
+    function storeDoc${F}(sid) { return /databases/$(database)/documents/${p}_stores/$(sid); }
+    function member${F}(sid) {
+      return ok${F}() && sid is string && sid.size() > 0
+        && exists(storeDoc${F}(sid))
+        && request.auth.uid in get(storeDoc${F}(sid)).data.members;
+    }
+    function hasStore${F}() {
+      return exists(${usersPath}) && get(${usersPath}).data.keys().hasAny(['storeId'])
+        && get(${usersPath}).data.storeId is string && get(${usersPath}).data.storeId.size() > 0;
+    }
+    // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
+    function canDoc${F}(d) { return d.keys().hasAny(['storeId']) ? member${F}(d.storeId) : (isOwner() || hasStore${F}()); }
 
     match /${p}_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || can${F}('users.view');
@@ -83,11 +97,18 @@ for (const s of cfg.systems) {
       allow update: if false;
       allow delete: if isAdmin${F}();
     }
+    // مستند المتجر: خريطة الأعضاء. القراءة لأعضائه، والكتابة للمدير فقط.
+    match /${p}_stores/{storeId} {
+      allow read: if member${F}(storeId) || isAdmin${F}();
+      allow create: if isAdmin${F}() && request.resource.data.members is map;
+      allow update, delete: if isAdmin${F}() && member${F}(storeId);
+    }
     // سجل التغييرات (audit log): إضافة فقط. أي مستخدم نشط غير الزائر يكتب، والقراءة لمن يدير المستخدمين أو الإعدادات،
     // ومفيش تعديل ولا حذف نهائياً حتى لا يُمحى أثر.
     match /${p}_audit/{id} {
-      allow read: if can${F}('users.view') || can${F}('settings.edit');
-      allow create: if ok${F}() && role${F}() != 'demo';
+      allow read: if (can${F}('users.view') || can${F}('settings.edit')) && canDoc${F}(resource.data);
+      allow create: if ok${F}() && role${F}() != 'demo'
+        && request.resource.data.keys().hasAny(['storeId']) && member${F}(request.resource.data.storeId);
       allow update, delete: if false;
     }
 `;
@@ -143,34 +164,39 @@ for (const s of cfg.systems) {
     }
   }
 
+  // المستخدمون والأدوار والإعدادات طبقة حساب وإدارة، محميّة بصلاحيات الدور، مش بيانات عملاء.
+  const accountLayer = ['users', 'roles', 'meta'];
   for (const [c, r] of Object.entries(s.collections)) {
-    const lines = [`      allow read: if can${F}(${q(r.view)});`];
+    const scoped = !accountLayer.includes(c);
+    const docOk = scoped ? ` && canDoc${F}(resource.data)` : '';
+    const newOk = scoped ? ` && request.resource.data.keys().hasAny(['storeId']) && member${F}(request.resource.data.storeId)` : '';
+    const lines = [`      allow read: if can${F}(${q(r.view)})${docOk};`];
     if (r.money) {
       const create = r.create && r.create !== 'none'
-        ? `      allow create: if can${F}(${q(r.create)})${r.money.createLocked ? ` && lockCreate_${p}_${c}(id)` : ` && request.resource.data.${r.money.field} == 0`};`
+        ? `      allow create: if can${F}(${q(r.create)})${newOk}${r.money.createLocked ? ` && lockCreate_${p}_${c}(id)` : ` && request.resource.data.${r.money.field} == 0`};`
         : '      allow create: if false;';
       lines.push(create);
       const upd = [];
       if (r.update && r.update !== 'none') upd.push(`(can${F}(${q(r.update)}) && same${F}(${q(r.money.field)}))`);
       for (const l of locks.filter((x) => x.c === c)) upd.push(`(${one(F, l.mv.perm)} && request.resource.data.get('lastMovementKind', '') == ${q(l.mv.kind)} && ${l.fn}(id))`);
       if (r.restoreable) upd.push(`restoreOpen${F}()`);
-      lines.push(upd.length ? `      allow update: if ${upd.join('\n        || ')};` : '      allow update: if false;');
+      lines.push(upd.length ? `      allow update: if (${upd.join('\n        || ')})${scoped ? ` && canDoc${F}(resource.data) && canDoc${F}(request.resource.data)` : ''};` : '      allow update: if false;');
     } else {
     lines.push(r.create && r.create !== 'none'
-      ? `      allow create: if ${perms(F, r.create)};`
+      ? `      allow create: if (${perms(F, r.create)})${newOk};`
       : '      allow create: if false;');
     const upd = [];
     if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);
     for (const l of r.limited ?? []) upd.push(`(can${F}(${q(l.perm)}) && changed(${JSON.stringify(l.keys).replace(/"/g, "'")}))`);
     if (r.restoreable) upd.push(`restoreOpen${F}()`);
-    lines.push(upd.length ? `      allow update: if ${upd.join(' || ')};` : '      allow update: if false;');
+    lines.push(upd.length ? `      allow update: if (${upd.join(' || ')})${scoped ? ` && canDoc${F}(resource.data) && canDoc${F}(request.resource.data)` : ''};` : '      allow update: if false;');
     }
     // حذف السجلات التجريبية متاح لمن يملك إعدادات النظام، حتى يستطيع العميل تنظيف العرض التجريبي،
     // بينما تبقى السجلات الحقيقية (خصوصاً الفواتير والمدفوعات) غير قابلة للحذف.
     const demoDel = `(resource.data.demo == true && can${F}('settings.edit'))`;
     lines.push(r.delete && r.delete !== 'none'
-      ? `      allow delete: if can${F}(${q(r.delete)}) || ${demoDel};`
-      : `      allow delete: if ${demoDel};`);
+      ? `      allow delete: if (can${F}(${q(r.delete)}) || ${demoDel})${docOk};`
+      : `      allow delete: if ${demoDel}${docOk};`);
     out += `    match /${p}_${c}/{id} {\n${lines.join('\n')}\n    }\n`;
   }
 }
