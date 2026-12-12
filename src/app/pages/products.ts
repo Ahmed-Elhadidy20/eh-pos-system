@@ -27,6 +27,7 @@ function expiryBadge(p: Product): { t: string; k: 'danger' | 'warn' | 'success' 
 }
 const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرتونة', 'دستة', 'متر'].map((u) => ({ v: u, l: u }));
 
+/** شاشة المنتجات: إضافة/تعديل/استيراد من CSV، وملصقات باركود. */
 @Component({
   selector: 'app-products',
   imports: [AppTable, AppForm, Modal],
