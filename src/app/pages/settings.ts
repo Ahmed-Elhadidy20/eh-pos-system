@@ -6,7 +6,8 @@ import { printThermal } from '../receipt';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
 import { shrinkImage } from '../core/img';
-import { backupAll, backupCounts, downloadText, restoreAll, stampName, type BackupFile } from '../core/export';
+import { backupAll, backupCounts, closeRestoreWindow, downloadText, openRestoreWindow, RESTORE_WINDOW_MINUTES, restoreAll, stampName, type BackupFile } from '../core/export';
+import { audit, whoami } from '../core/store';
 import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type SnapshotMeta } from '../core/autobackup';
 
 @Component({
@@ -40,8 +41,8 @@ import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type 
         كل البيانات محفوظة في قاعدة بيانات سحابية (Firebase Firestore — Google) وليست على جهاز الكاشير.
         النسخة الاحتياطية ملف JSON واحد فيه كل السجلات، ينفع يتحفظ على فلاشة أو جوجل درايف.
       </p>
-      @if (lastBackup()) { <div class="hint-box small" style="margin-bottom:8px">آخر نسخة احتياطية: {{ lastBackup() }}</div> }
-      @else { <div class="warn-box small" style="margin-bottom:8px">مافيش نسخة احتياطية متاخدة من الجهاز ده لسه — خُد نسخة النهارده.</div> }
+      @if (lastBackup()) { <div class="hint-box small" style="margin-bottom:8px">آخر نسخة احتياطية متنزلة: {{ lastBackup() }}</div> }
+      @else if (!snaps().length) { <div class="warn-box small" style="margin-bottom:8px">مافيش نسخة احتياطية متاخدة من الجهاز ده لسه — خُد نسخة النهارده.</div> }
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <span class="chip">آخر نسخة تلقائية: {{ autoAt() || 'لسه' }}</span>
         <span class="chip">{{ num(snaps().length) }} نسخة محفوظة على الجهاز</span>
@@ -174,10 +175,23 @@ export class Settings {
     const ok = await this.ui.confirm(`استرجاع ${rows} سجل من نسخة بتاريخ ${String(f.at ?? '').slice(0, 16).replace('T', ' ')}؟ السجلات اللي بنفس الرقم هتتكتب فوقها، ومفيش حاجة تانية هتتمسح.`, 'استرجاع', true);
     if (!ok) return;
     this.busy.set(true);
+    let win = false;
     try {
+      // نافذة استرجاع مؤقتة للمدير: القواعد بتسمح فيها بتعديل المجموعات المقفولة (سجلات مالية).
+      try { await openRestoreWindow({ id: whoami.id, name: whoami.name }); win = true; } catch { win = false; }
       const res = await restoreAll(f, (done, total, name) => this.prog.set({ done, total, name }));
-      this.ui.toast(`تم استرجاع ${res.written} سجل في ${res.collections} مجموعة`);
+      audit('استعادة نسخة احتياطية', 'backup', String(f.at ?? ''), {
+        rows: res.written, collections: res.collections, failed: res.failed.map((x) => x.name),
+        window: win ? RESTORE_WINDOW_MINUTES + ' دقيقة' : 'بدون نافذة',
+      });
+      if (res.failed.length) {
+        const names = res.failed.map((x) => x.name).join('، ');
+        this.ui.error(`تم استرجاع ${num(res.written)} سجل، لكن ${num(res.failed.length)} مجموعة القواعد منعتها: ${names}`);
+      } else {
+        this.ui.toast(`تم استرجاع ${res.written} سجل في ${res.collections} مجموعة`);
+      }
     } catch (err) { this.ui.error(err); }
+    finally { if (win) await closeRestoreWindow(); }
     this.prog.set(null);
     this.busy.set(false);
   }
