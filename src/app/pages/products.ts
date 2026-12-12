@@ -60,15 +60,17 @@ export class Products {
   protected cat = signal<Record<string, any> | null>(null);
   protected busy = signal(false);
   protected key = (p: Product) => `${p.name} ${p.barcode} ${p.sku} ${this.d.catName(p.categoryId)}`;
-  protected cols: Col<Product>[] = [
-    { label: 'المنتج', val: (p) => p.name },
-    { label: 'الباركود', val: (p) => p.barcode, cls: 'ltr' },
-    { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
-    { label: 'التكلفة', val: (p) => money(p.cost), raw: (p) => p.cost },
-    { label: 'سعر البيع', val: (p) => money(p.price), raw: (p) => p.price },
-    { label: 'المخزون', val: (p) => num(p.stock) + ' ' + p.unit, raw: (p) => p.stock },
-    { label: 'الحالة', badge: (p) => !p.active ? { t: 'موقوف', k: 'muted' } : p.stock <= 0 ? { t: 'نفد', k: 'danger' } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' } : { t: 'متوفر', k: 'success' } },
-  ];
+  protected get cols(): Col<Product>[] {
+    return [
+      { label: 'المنتج', val: (p) => p.name },
+      { label: 'الباركود', val: (p) => p.barcode, cls: 'ltr' },
+      { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
+      ...(this.auth.can('costs.view') ? [{ label: 'التكلفة', val: (p: Product) => money(p.cost), raw: (p: Product) => p.cost }] : []),
+      { label: 'سعر البيع', val: (p) => money(p.price), raw: (p) => p.price },
+      { label: 'المخزون', val: (p) => num(p.stock) + ' ' + p.unit, raw: (p) => p.stock },
+      { label: 'الحالة', badge: (p) => !p.active ? { t: 'موقوف', k: 'muted' } : p.stock <= 0 ? { t: 'نفد', k: 'danger' } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' } : { t: 'متوفر', k: 'success' } },
+    ];
+  }
   protected acts = computed<RowAction<Product>[]>(() => [
     ...(this.auth.can('products.edit') ? [
       { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p }) },
@@ -98,7 +100,7 @@ export class Products {
       { key: 'sku', label: 'كود داخلي (SKU)', ltr: true },
       { key: 'categoryId', label: 'القسم', type: 'select', required: true, options: this.d.categories.items().map((c) => ({ v: c.id, l: c.name })) },
       { key: 'unit', label: 'الوحدة', type: 'select', required: true, options: UNITS },
-      { key: 'cost', label: 'سعر التكلفة', type: 'number', required: true, min: 0 },
+      { key: 'cost', label: 'سعر التكلفة', type: 'number', required: this.auth.can('costs.view'), min: 0, hide: () => !this.auth.can('costs.view') },
       { key: 'price', label: 'سعر البيع', type: 'number', required: true, min: 0, validate: (v) => (v['price'] < v['cost'] ? null : null) },
       { key: 'stock', label: isNew ? 'الرصيد الافتتاحي' : 'الرصيد الحالي', type: 'number', min: 0, readonly: !isNew, hint: isNew ? '' : 'للتعديل استخدم صفحة المخزون (جرد)' },
       { key: 'minStock', label: 'حد التنبيه (أقل كمية)', type: 'number', min: 0, required: true },
