@@ -9,6 +9,18 @@ export interface Base { id: string; createdAt?: string; createdBy?: string; upda
 /** مين اللي بيكتب: بيتظبط من Auth بعد تحميل الملف الشخصي، عشان سجل التغييرات يكتب الاسم مش الـ uid بس. */
 export const whoami = { id: '', name: '' };
 
+/**
+ * سجل التغييرات: بند واحد لكل عملية مهمة (بيع، مرتجع، خصم، فتح/قفل وردية، تعديل سعر، دخول…).
+ * بيُكتب في possys_audit (إضافة فقط) وفشله ما يفشّلش العملية نفسها.
+ */
+export function audit(action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
+  if (!whoami.id) return;
+  void addDoc(collection(db, 'possys_audit'), {
+    at: new Date().toISOString(), byId: whoami.id, byName: whoami.name,
+    action, entity, entityId, details,
+  }).catch(() => undefined);
+}
+
 /** Wait for a write but do not hang the screen when offline: queued writes sync later. */
 export function settle<T>(p: Promise<T>, ms = 6000): Promise<T | void> {
   return Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
