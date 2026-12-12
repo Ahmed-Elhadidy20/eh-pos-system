@@ -206,7 +206,7 @@ export class Products {
   /* ---------- استيراد من Excel/CSV ---------- */
   protected importOpen = signal(false);
   protected importText = signal('');
-  protected importErrors = signal<string[]>([]);
+  /** الأخطاء بتتحسب من نفس دالة التحليل، مش بتتكتب جوه computed */
   /** تقسيم سطر CSV مع احترام علامات التنصيص */
   private splitCsv(line: string): string[] {
     const out: string[] = []; let cur = ''; let q = false;
@@ -219,9 +219,9 @@ export class Products {
     out.push(cur);
     return out.map((x) => x.trim());
   }
-  protected importPreview = computed(() => {
+  private parseImport() {
     const lines = this.importText().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) return [];
+    if (!lines.length) return { rows: [], errs: [] };
     const head = this.splitCsv(lines[0]).map((h) => h.toLowerCase());
     const hasHeader = head.some((h) => /name|اسم|barcode|باركود|price|سعر/.test(h));
     const idx = (names: string[], fallback: number) => { const i = head.findIndex((h) => names.some((n) => h.includes(n))); return i >= 0 ? i : fallback; };
@@ -254,11 +254,12 @@ export class Products {
         expiry: (c[iExp] ?? '').trim(),
       });
     });
-    this.importErrors.set(errs);
-    return rows;
-  });
+    return { rows, errs };
+  }
+  protected importPreview = computed(() => this.parseImport().rows);
+  protected importErrors = computed(() => this.parseImport().errs);
   setImportText(v: string) { this.importText.set(v); }
-  closeImport() { this.importOpen.set(false); this.importText.set(''); this.importErrors.set([]); }
+  closeImport() { this.importOpen.set(false); this.importText.set(''); }
   onImportFile(e: Event) {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
