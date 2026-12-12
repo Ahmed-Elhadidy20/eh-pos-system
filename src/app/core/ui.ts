@@ -27,7 +27,7 @@ export class Ui {
     msg = text;
     const id = ++this.n;
     this.toasts.update((t) => [...t, { id, msg, kind }]);
-    setTimeout(() => this.toasts.update((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 6000 : 3000);
+    setTimeout(() => this.toasts.update((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 4000 : 3000);
   }
   error(e: unknown) { this.toast(errText(e), 'err'); }
   confirm(msg: string, ok = 'تأكيد', danger = false) {
