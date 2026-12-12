@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { BarChart, Donut } from '../core/charts';
-import { addDays, dayKey, groupBy, money, num, round2, sumBy } from '../core/fmt';
-import { AppTable, type Col } from '../core/ui';
+import { addDays, dayKey, dateAr, groupBy, money, num, round2, sumBy } from '../core/fmt';
+import { AppTable, Ui, type Col } from '../core/ui';
 import { Data } from '../data';
 
 interface Agg { name: string; qty: number; revenue: number; profit: number; count: number }
@@ -57,16 +57,81 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
           <div class="card"><h3>مستحقات الموردين ({{ money(suppDue()) }})</h3><app-table [rows]="creditors()" [cols]="debtCols" [searchable]="false" csv="supplier-dues" [title]="'مستحقات الموردين'" /></div>
         </div>
       }
+      @case ('close') {
+        <div class="card no-print">
+          <div class="toolbar">
+            <label class="small muted">يوم الإغلاق</label>
+            <input class="input" style="width:170px" type="date" [value]="zDay()" (change)="zDay.set($any($event.target).value)" />
+            <button class="btn sm" (click)="zToday()">اليوم</button>
+            <button class="btn sm" (click)="zYesterday()">أمس</button>
+            <span class="sp"></span>
+            <button class="btn" (click)="print()"><i class="ic ic-printer"></i> طباعة</button>
+            <button class="btn" (click)="copyReport()"><i class="ic ic-file"></i> نسخ للتقرير (واتساب)</button>
+          </div>
+        </div>
+        <div class="card z-head">
+          <div>
+            <div class="z-title">تقرير إغلاق اليوم</div>
+            <div class="muted small">{{ dateAr(zDay()) }} · {{ d.meta.get('storeName') || 'المتجر' }}</div>
+          </div>
+          <div class="z-stamp">{{ num(zSales().length) }} فاتورة</div>
+        </div>
+        <div class="grid g-4">
+          <div class="card stat"><div class="icon"><i class="ic ic-money"></i></div><div><div class="label">إجمالي المبيعات</div><div class="value">{{ money(zGross()) }}</div></div></div>
+          <div class="card stat"><div class="icon"><i class="ic ic-arrow-left"></i></div><div><div class="label">المرتجعات</div><div class="value down">{{ money(zRet()) }}</div></div></div>
+          <div class="card stat"><div class="icon"><i class="ic ic-tag"></i></div><div><div class="label">الخصومات</div><div class="value">{{ money(zDisc()) }}</div></div></div>
+          <div class="card stat"><div class="icon"><i class="ic ic-chart"></i></div><div><div class="label">صافي المبيعات</div><div class="value up">{{ money(zNet()) }}</div></div></div>
+        </div>
+        <div class="grid g-2">
+          <div class="card">
+            <h3>تحصيل اليوم حسب طريقة الدفع</h3>
+            <div class="z-rows">
+              <div class="z-row"><span>نقدي</span><b>{{ money(zCashIn()) }}</b></div>
+              <div class="z-row"><span>بطاقة</span><b>{{ money(zCardIn()) }}</b></div>
+              <div class="z-row"><span>محفظة إلكترونية</span><b>{{ money(zWalletIn()) }}</b></div>
+              <div class="z-row"><span>آجل (على العملاء)</span><b>{{ money(zCreditIn()) }}</b></div>
+              <div class="z-row"><span>تحصيل آجل اليوم (نقدي)</span><b>{{ money(zDebtCash()) }}</b></div>
+              <div class="z-row total"><span>النقدية المتوقعة في الدرج من مبيعات اليوم</span><b>{{ money(zExpectedCash()) }}</b></div>
+            </div>
+          </div>
+          <div class="card">
+            <h3>مصروفات اليوم</h3>
+            <div class="z-rows">
+              @for (e of zExp(); track e.id) { <div class="z-row"><span>{{ e.category }}{{ e.note ? ' · ' + e.note : '' }}</span><b>{{ money(e.amount) }}</b></div> }
+              @empty { <div class="empty">لا مصروفات مسجلة اليوم</div> }
+              @if (zExp().length) { <div class="z-row total"><span>إجمالي المصروفات</span><b>{{ money(zExpTotal()) }}</b></div> }
+            </div>
+            @if (zExpCash() > 0) { <div class="hint-box small" style="margin-top:8px">منها {{ money(zExpCash()) }} نقدي — المصروفات المسجلة هنا «من خارج الدرج»، مش بتخصم من نقدية الوردية.</div> }
+          </div>
+        </div>
+        <div class="card">
+          <h3>أكثر الأصناف مبيعاً اليوم</h3>
+          <div class="z-rows">
+            @for (t of zTop(); track t.name) { <div class="z-row"><span>{{ t.name }}</span><b>{{ num(t.qty) }} × · {{ money(t.revenue) }}</b></div> }
+            @empty { <div class="empty">لا مبيعات في هذا اليوم</div> }
+          </div>
+        </div>
+      }
     }
   `,
+  styles: [`
+    .z-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .z-title { font-size: 20px; font-weight: 800; color: var(--brand); }
+    .z-stamp { background: var(--brand-soft); color: var(--brand); font-weight: 800; border-radius: 10px; padding: 6px 12px; }
+    .z-rows { display: flex; flex-direction: column; gap: 6px; }
+    .z-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 9px; font-size: 13px; }
+    .z-row.total { background: var(--brand-soft); border-color: var(--brand); font-weight: 800; }
+    @media print { .z-row { break-inside: avoid; } }
+  `],
 })
 export class Reports {
   protected d = inject(Data);
-  protected num = num; protected money = money;
+  private ui = inject(Ui);
+  protected num = num; protected money = money; protected dateAr = dateAr; protected dayKey = dayKey; protected addDays = addDays;
   protected from = signal(dayKey(addDays(new Date(), -29)));
   protected to = signal(dayKey());
-  protected tab = signal<'over' | 'prod' | 'cash' | 'stock' | 'debt'>('over');
-  protected tabs = [{ k: 'over', l: 'نظرة عامة' }, { k: 'prod', l: 'المنتجات' }, { k: 'cash', l: 'الكاشير' }, { k: 'stock', l: 'المخزون' }, { k: 'debt', l: 'الذمم' }] as const;
+  protected tab = signal<'over' | 'prod' | 'cash' | 'stock' | 'debt' | 'close'>('over');
+  protected tabs = [{ k: 'over', l: 'نظرة عامة' }, { k: 'prod', l: 'المنتجات' }, { k: 'cash', l: 'الكاشير' }, { k: 'stock', l: 'المخزون' }, { k: 'debt', l: 'الذمم' }, { k: 'close', l: 'إغلاق اليوم' }] as const;
   range(n: number) { this.from.set(dayKey(addDays(new Date(), -n))); this.to.set(dayKey()); }
   print() { window.print(); }
 
@@ -119,4 +184,57 @@ export class Reports {
   protected custDebt = computed(() => sumBy(this.debtors(), (c) => c.balance));
   protected suppDue = computed(() => sumBy(this.creditors(), (c) => c.balance));
   protected debtCols: Col<any>[] = [{ label: 'الاسم', val: (c) => c.name }, { label: 'الهاتف', val: (c) => c.phone, cls: 'ltr' }, { label: 'المبلغ', val: (c) => money(c.balance), raw: (c) => c.balance }];
+
+  /* ---------- تقرير إغلاق اليوم (Z) ---------- */
+  protected zDay = signal(dayKey());
+  zToday() { this.zDay.set(dayKey()); }
+  zYesterday() { this.zDay.set(dayKey(addDays(new Date(), -1))); }
+  protected zSales = computed(() => this.d.sales.items().filter((s) => s.date === this.zDay()));
+  protected zRets = computed(() => this.d.returns.items().filter((r) => r.date === this.zDay()));
+  protected zExp = computed(() => this.d.expenses.items().filter((e) => e.date === this.zDay()));
+  protected zPays = computed(() => this.d.custPays.items().filter((p) => p.date === this.zDay()));
+  protected zGross = computed(() => round2(sumBy(this.zSales(), (s) => s.total)));
+  protected zDisc = computed(() => round2(sumBy(this.zSales(), (s) => s.discount)));
+  protected zRet = computed(() => round2(sumBy(this.zRets(), (r) => r.total)));
+  protected zNet = computed(() => round2(this.zGross() - this.zRet()));
+  protected zCashIn = computed(() => round2(sumBy(this.zSales(), (s) => s.cash)));
+  protected zCardIn = computed(() => round2(sumBy(this.zSales(), (s) => s.card)));
+  protected zWalletIn = computed(() => round2(sumBy(this.zSales(), (s) => s.wallet ?? 0)));
+  protected zCreditIn = computed(() => round2(sumBy(this.zSales(), (s) => s.credit)));
+  protected zDebtCash = computed(() => round2(sumBy(this.zPays(), (p) => (p.method === 'cash' ? p.amount : 0))));
+  protected zRetCash = computed(() => round2(sumBy(this.zRets().filter((r) => r.method === 'cash'), (r) => r.total)));
+  protected zExpectedCash = computed(() => round2(this.zCashIn() - this.zRetCash() + this.zDebtCash()));
+  protected zExpTotal = computed(() => round2(sumBy(this.zExp(), (e) => e.amount)));
+  protected zExpCash = computed(() => round2(sumBy(this.zExp().filter((e) => e.method === 'cash'), (e) => e.amount)));
+  protected zTop = computed(() => {
+    const m = new Map<string, { name: string; qty: number; revenue: number }>();
+    for (const s of this.zSales()) {
+      const ratio = s.subtotal ? (s.subtotal - s.discount) / s.subtotal : 1;
+      for (const i of s.items) {
+        const a = m.get(i.name) ?? { name: i.name, qty: 0, revenue: 0 };
+        a.qty += i.qty; a.revenue += i.qty * i.price * ratio;
+        m.set(i.name, a);
+      }
+    }
+    return [...m.values()].map((a) => ({ ...a, revenue: round2(a.revenue) })).sort((a, b) => b.revenue - a.revenue).slice(0, 6);
+  });
+
+  /** نص جاهز للصق في واتساب أو أي رسالة — أرقام الإغلاق بس، من غير تفاصيل داخلية. */
+  async copyReport() {
+    const L: string[] = [];
+    L.push(`تقرير إغلاق يوم ${dateAr(this.zDay())} — ${this.d.meta.get('storeName') || 'المتجر'}`);
+    L.push(`عدد الفواتير: ${num(this.zSales().length)}`);
+    L.push(`إجمالي المبيعات: ${money(this.zGross())}`);
+    L.push(`الخصومات: ${money(this.zDisc())}`);
+    L.push(`المرتجعات: ${money(this.zRet())}`);
+    L.push(`صافي المبيعات: ${money(this.zNet())}`);
+    L.push(`نقدي: ${money(this.zCashIn())} · بطاقة: ${money(this.zCardIn())} · محفظة: ${money(this.zWalletIn())} · آجل: ${money(this.zCreditIn())}`);
+    if (this.zDebtCash() > 0) L.push(`تحصيل آجل نقدي: ${money(this.zDebtCash())}`);
+    L.push(`النقدية المتوقعة في الدرج: ${money(this.zExpectedCash())}`);
+    if (this.zExp().length) L.push(`مصروفات اليوم: ${money(this.zExpTotal())}`);
+    if (this.zTop().length) L.push('أكثر الأصناف: ' + this.zTop().slice(0, 3).map((t) => `${t.name} (${num(t.qty)})`).join('، '));
+    const txt = L.join('\n');
+    try { await navigator.clipboard.writeText(txt); this.ui.toast('تم نسخ تقرير اليوم — الصقه في واتساب'); }
+    catch { this.ui.toast('المتصفح منع النسخ التلقائي — استخدم زر الطباعة', 'err'); }
+  }
 }
