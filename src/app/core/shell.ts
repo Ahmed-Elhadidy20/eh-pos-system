@@ -2,6 +2,7 @@ import { Component, inject, signal, computed } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet, type CanActivateFn } from '@angular/router';
 import { filter } from 'rxjs';
 import { Auth, authMessage } from './auth';
+import { pendingWrites } from './store';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
 import { Landing } from '../pages/landing';
@@ -108,6 +109,9 @@ export class LoginPage {
         <header class="topbar no-print">
           <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة"><i class="ic ic-menu"></i></button>
           <h1>{{ pageTitle() }}</h1>
+          <span class="sync-chip" [class.warn]="!online()" [class.busy]="pendingWrites() > 0" [title]="syncTitle()">
+            @if (!online()) { غير متصل } @else if (pendingWrites() > 0) { جارٍ الحفظ… } @else { متزامن }
+          </span>
           <button class="btn sm tb-act" (click)="pw.set(true)" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور"><i class="ic ic-key"></i><span class="lbl">كلمة المرور</span></button>
           <button class="btn sm tb-act out" (click)="auth.logout()" title="تسجيل الخروج" aria-label="تسجيل الخروج"><i class="ic ic-logout"></i><span class="lbl">خروج</span></button>
         </header>
@@ -124,6 +128,9 @@ export class LoginPage {
     .nav-progress { position: fixed; inset-inline: 0; top: 0; height: 3px; z-index: 200; background: linear-gradient(90deg, var(--brand), #8fd3ff, var(--brand)); background-size: 200% 100%; animation: navbar 1s linear infinite; }
     @keyframes navbar { from { background-position: 0 0; } to { background-position: -200% 0; } }
     .nav-link { cursor: pointer; }
+    .sync-chip { font-size: 11px; font-weight: 800; border-radius: 99px; padding: 4px 10px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
+    .sync-chip.busy { background: var(--warn-soft, #fff4e5); color: var(--warn, #b26a00); }
+    .sync-chip.warn { background: var(--danger-soft); color: var(--danger); }
   `],
 })
 export class Shell {
@@ -135,6 +142,8 @@ export class Shell {
   protected pw = signal(false);
   protected online = signal(navigator.onLine);
   protected pageTitle = signal('');
+  protected pendingWrites = pendingWrites;
+  protected syncTitle = computed(() => (!this.online() ? 'مفيش إنترنت — التغييرات بتتحفظ على الجهاز وهتتنقل لما النت يرجع' : this.pendingWrites() > 0 ? 'فيه تغييرات بتتحفظ دلوقتي' : 'كل التغييرات محفوظة على السحابة'));
   protected links = computed(() => NAV.filter((n) => this.auth.can(n.perm)));
   protected roleLabel = computed(() => ROLE_LABELS[this.auth.profile()?.role ?? ''] ?? this.auth.profile()?.role ?? '');
   protected pwFields: Field[] = [
