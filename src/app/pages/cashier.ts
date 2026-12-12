@@ -49,9 +49,9 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
               <div class="cl">
                 <div class="cl-n"><div class="bold">{{ l.name }}</div><div class="muted small">{{ money(l.price) }} × {{ num(l.qty) }}</div></div>
                 <div class="qty">
-                  <button (click)="chg(l, -1)">−</button>
-                  <input type="number" [value]="l.qty" min="0" step="any" (change)="setQty(l, $any($event.target).value)" />
-                  <button (click)="chg(l, 1)">+</button>
+                  <button (click)="chg(l, -1, qi)">−</button>
+                  <input #qi type="number" [attr.value]="l.qty" min="0" step="any" (input)="onQtyInput(l, qi)" />
+                  <button (click)="chg(l, 1, qi)">+</button>
                 </div>
                 <div class="cl-t bold">{{ money(l.price * l.qty) }}</div>
                 <button class="x" (click)="remove(l)" aria-label="حذف"><i class="ic ic-x"></i></button>
@@ -300,7 +300,22 @@ export class Cashier {
     else this.ui.toast(this.shown().length ? 'اختر المنتج من القائمة' : 'المنتج غير موجود', 'err');
     this.scan()?.nativeElement.focus();
   }
-  chg(l: Line, n: number) { this.setQty(l, l.qty + n); }
+  /** الكمية العشرية بتتحسب وهي بتتكتب (مش بعد Enter)، والقيمة في الخانة مش مربوطة بالحالة عشان المؤشر ما ينطش. */
+  onQtyInput(l: Line, el: HTMLInputElement) {
+    const raw = el.value.trim();
+    if (!raw) return;
+    const q = Number(raw);
+    if (!isFinite(q) || q <= 0) return;
+    if (!this.allowNeg() && q > l.stock) { this.ui.toast(`المتاح ${num(l.stock)} فقط`, 'err'); el.value = String(l.qty); return; }
+    this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: round2(q) } : x)));
+  }
+  chg(l: Line, n: number, el?: HTMLInputElement) {
+    const q = round2(Math.max(0, l.qty + n));
+    if (!(q > 0)) return this.remove(l);
+    if (!this.allowNeg() && q > l.stock) return this.ui.toast(`المتاح ${num(l.stock)} فقط`, 'err');
+    this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: q } : x)));
+    if (el) el.value = String(q);
+  }
   setQty(l: Line, v: number | string) {
     const q = Number(v);
     if (!(q > 0)) return this.remove(l);
