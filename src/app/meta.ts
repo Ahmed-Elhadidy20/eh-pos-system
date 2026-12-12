@@ -23,6 +23,8 @@ export const PERMS = [
   { group: 'الخزينة', key: 'cash.move', label: 'إيداع وسحب من الدرج' },
   { group: 'التقارير', key: 'reports.view', label: 'عرض التقارير' },
   { group: 'التقارير', key: 'costs.view', label: 'عرض سعر الشراء والربح' },
+  { group: 'المبيعات', key: 'discounts.override', label: 'تجاوز حد الخصم بدون موافقة' },
+  { group: 'التقارير', key: 'expenses.manage', label: 'إدارة المصروفات' },
   { group: 'الإدارة', key: 'users.view', label: 'عرض المستخدمين والأدوار' },
   { group: 'الإدارة', key: 'users.edit', label: 'إدارة المستخدمين والأدوار' },
   { group: 'الإدارة', key: 'settings.edit', label: 'تعديل إعدادات المتجر' },
@@ -51,6 +53,7 @@ export const NAV: { path: string; label: string; ico: string; perm?: string }[] 
   { path: '/suppliers', label: 'الموردون', ico: '🏭', perm: 'purchases.view' },
   { path: '/customers', label: 'العملاء والآجل', ico: '👥', perm: 'customers.view' },
   { path: '/shifts', label: 'الورديات والخزينة', ico: '💵', perm: 'shifts.manage' },
+  { path: '/expenses', label: 'المصروفات', ico: '🧮', perm: 'expenses.manage' },
   { path: '/reports', label: 'التقارير', ico: '📈', perm: 'reports.view' },
   { path: '/users', label: 'المستخدمون', ico: '🔐', perm: 'users.view' },
   { path: '/roles', label: 'الأدوار والصلاحيات', ico: '🛡️', perm: 'users.view' },
@@ -71,4 +74,11 @@ export const SETTINGS_DEFAULTS = {
   logo: '',
   printAgentUrl: 'http://127.0.0.1:9110',
   thermalAutoPrint: false,
+  /** أقصى نسبة خصم يسمح بها الكاشير من غير موافقة مدير */
+  maxDiscountPercent: 10,
+  /** منع بيع صنف منتهي الصلاحية نهائياً */
+  blockExpired: true,
+  /** تنبيه قبل انتهاء الصلاحية بعدد أيام */
+  expiryWarnDays: 7,
+  expenseCategories: 'إيجار, كهرباء, مياه, رواتب, صيانة, نقل, نظافة, أخرى',
 };
