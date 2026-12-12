@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Auth } from '../core/auth';
-import { dateTimeAr, money, num, sumBy } from '../core/fmt';
+import { dateTimeAr, money, num, round2, sumBy } from '../core/fmt';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field } from '../core/ui';
 import { Data, type Shift } from '../data';
 import { printDoc } from '../core/print';
@@ -19,6 +19,19 @@ import { esc } from '../core/fmt';
           <div class="card stat"><div><div class="label">مبيعات الوردية</div><div class="value">{{ money(sales(s)) }}</div></div></div>
           <div class="card stat"><div><div class="label">حركات الدرج</div><div class="value">{{ money(moves(s)) }}</div></div></div>
           <div class="card stat"><div><div class="label">المتوقع في الدرج</div><div class="value up">{{ money(d.expectedCash(s)) }}</div></div></div>
+        </div>
+        <div class="hint-box" style="margin:0 0 12px">
+          <div class="bold" style="margin-bottom:6px">إزاي اتكوّن «المتوقع في الدرج»؟</div>
+          <div class="small">
+            افتتاحي {{ money(s.openingCash) }} + مبيعات نقدية {{ money(cashSales(s)) }} − مرتجعات نقدية {{ money(cashReturns(s)) }}
+            + إيداعات {{ money(inMoves(s)) }} − مسحوبات {{ money(outMoves(s)) }} + تحصيل عملاء نقدي {{ money(cashCollect(s)) }}
+            = <b>{{ money(d.expectedCash(s)) }}</b>
+          </div>
+          @if (nonCash(s) > 0) {
+            <div class="small muted" style="margin-top:6px">
+              مبيعات الوردية كلها {{ money(sales(s)) }} — منها {{ money(nonCash(s)) }} بطاقة / محفظة / آجل، ودي مش بتدخل الدرج، عشان كده المتوقع أقل من إجمالي المبيعات.
+            </div>
+          }
         </div>
         <div class="row" style="flex-wrap:wrap;gap:8px">
           @if (auth.can('cash.move')) {
@@ -91,6 +104,13 @@ export class Shifts {
     { label: 'الفرق', badge: (s) => ((s.diff ?? 0) === 0 ? { t: 'مطابق', k: 'success' } : { t: (s.diff! > 0 ? 'زيادة ' : 'عجز ') + money(Math.abs(s.diff!)), k: s.diff! > 0 ? 'info' : 'danger' }) },
   ];
   sales(s: Shift) { return sumBy(this.d.sales.items().filter((x) => x.shiftId === s.id), (x) => x.total); }
+  cashSales(s: Shift) { return sumBy(this.d.sales.items().filter((x) => x.shiftId === s.id), (x) => x.cash); }
+  cashReturns(s: Shift) { return sumBy(this.d.returns.items().filter((x) => x.shiftId === s.id && x.method === 'cash'), (x) => x.total); }
+  inMoves(s: Shift) { return sumBy(this.d.cashMoves.items().filter((x) => x.shiftId === s.id && x.type === 'in'), (x) => x.amount); }
+  outMoves(s: Shift) { return sumBy(this.d.cashMoves.items().filter((x) => x.shiftId === s.id && x.type === 'out'), (x) => x.amount); }
+  cashCollect(s: Shift) { return sumBy(this.d.custPays.items().filter((x) => x.shiftId === s.id && x.method === 'cash'), (x) => x.amount); }
+  /** الفرق بين إجمالي المبيعات والنقدي اللي المفروض يكون في الدرج */
+  nonCash(s: Shift) { return round2(this.sales(s) - this.cashSales(s)); }
   moves(s: Shift) { return sumBy(this.d.cashMoves.items().filter((x) => x.shiftId === s.id), (x) => (x.type === 'in' ? x.amount : -x.amount)); }
   async open(v: Record<string, any>) { try { await this.d.openShift(v['cash']); this.ui.toast('تم فتح الوردية'); } catch (e) { this.ui.error(e); } }
   async saveMove(t: 'in' | 'out', v: Record<string, any>) {
