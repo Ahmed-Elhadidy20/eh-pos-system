@@ -56,14 +56,15 @@ for (const s of cfg.systems) {
     // عزل بيانات كل متجر: كل مستند بيخص متجر واحد (storeId)، وخريطة الأعضاء في ${p}_stores/{storeId}
     // هي اللي بتحدد مين يشوفه. أي حساب مش في الخريطة بياخد 403.
     function storeDoc${F}(sid) { return /databases/$(database)/documents/${p}_stores/$(sid); }
-    function member${F}(sid) {
-      return ok${F}() && sid is string && sid.size() > 0
-        && exists(storeDoc${F}(sid))
-        && request.auth.uid in get(storeDoc${F}(sid)).data.members;
-    }
     function hasStore${F}() {
       return exists(${usersPath}) && get(${usersPath}).data.keys().hasAny(['storeId'])
         && get(${usersPath}).data.storeId is string && get(${usersPath}).data.storeId.size() > 0;
+    }
+    // عضو في المتجر حسب خريطة الأعضاء. وقبل ما مستند المتجر يتعمل (لحظة النشر الأولى) بنقبل
+    // أي حساب ليه متجر مسجّل، عشان النظام ما يقفش في الفترة بين النشر والترحيل.
+    function member${F}(sid) {
+      return ok${F}() && sid is string && sid.size() > 0
+        && (!exists(storeDoc${F}(sid)) ? hasStore${F}() : (request.auth.uid in get(storeDoc${F}(sid)).data.members));
     }
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDoc${F}(d) { return d.keys().hasAny(['storeId']) ? member${F}(d.storeId) : (isOwner() || hasStore${F}()); }
