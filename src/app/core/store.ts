@@ -13,6 +13,9 @@ export const whoami = { id: '', name: '' };
  * سجل التغييرات: بند واحد لكل عملية مهمة (بيع، مرتجع، خصم، فتح/قفل وردية، تعديل سعر، دخول…).
  * بيُكتب في possys_audit (إضافة فقط) وفشله ما يفشّلش العملية نفسها.
  */
+/** عدد الكتابات اللي لسه بتتحفظ — بيستخدمه مؤشر المزامنة في الشريط العلوي. */
+export const pendingWrites = signal(0);
+
 export function audit(action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
   if (!whoami.id) return;
   void addDoc(collection(db, 'possys_audit'), {
@@ -81,7 +84,9 @@ export class Coll<T extends Base> {
   ref(id: string) { return doc(db, this.name, id); }
 
   async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId(), details: Record<string, unknown> = {}) {
-    await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' }));
+    pendingWrites.update((n) => n + 1);
+    try { await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' })); }
+    finally { pendingWrites.update((n) => Math.max(0, n - 1)); }
     this.log('create', id, details);
     return id;
   }
@@ -89,9 +94,16 @@ export class Coll<T extends Base> {
     await settle(setDoc(this.ref(id), data, { merge: true }));    this.log('update', id);
   }
   async update(id: string, patch: Record<string, unknown>, details: Record<string, unknown> = {}) {
-    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));    this.log('update', id, details);
+    pendingWrites.update((n) => n + 1);
+    try { await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() })); }
+    finally { pendingWrites.update((n) => Math.max(0, n - 1)); }
+    this.log('update', id, details);
   }
-  async remove(id: string, details: Record<string, unknown> = {}) { await settle(deleteDoc(this.ref(id))); this.log('delete', id, details); }
+  async remove(id: string, details: Record<string, unknown> = {}) {
+    pendingWrites.update((n) => n + 1);
+    try { await settle(deleteDoc(this.ref(id))); } finally { pendingWrites.update((n) => Math.max(0, n - 1)); }
+    this.log('delete', id, details);
+  }
   /** سجل التغييرات: بيتكتب بعد نجاح العملية، وفشله ما يفشّلش العملية نفسها. */
   private log(action: string, id: string, details: Record<string, unknown> = {}) {
     if (!whoami.id) return;
