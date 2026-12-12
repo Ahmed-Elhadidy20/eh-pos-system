@@ -5,6 +5,7 @@ import { money, num, esc } from '../core/fmt';
 import { printDoc } from '../core/print';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from '../core/ui';
 import { Data, type Product, type Category } from '../data';
+import { audit } from '../core/store';
 import { shrinkImage } from '../core/img';
 
 /** حالة الصلاحية: منتهي / قرب ينتهي / سليم */
@@ -158,7 +159,17 @@ export class Products {
     try {
       const cur = this.form()!;
       const data: Record<string, any> = { ...v, active: cur['active'] ?? true };
-      if (cur['id']) { delete data['stock']; await this.d.products.update(cur['id'], data); }
+      if (cur['id']) {
+        delete data['stock'];
+        const before = this.d.products.get(cur['id']);
+        await this.d.products.update(cur['id'], data);
+        const changes: Record<string, unknown> = {};
+        if (before && Number(before.price) !== Number(data['price'])) changes['سعر البيع'] = `${before.price} → ${data['price']}`;
+        if (before && Number(before.cost) !== Number(data['cost'])) changes['التكلفة'] = `${before.cost} → ${data['cost']}`;
+        if (before && (before.priceWholesale ?? 0) !== (data['priceWholesale'] ?? 0)) changes['سعر الجملة'] = `${before.priceWholesale ?? 0} → ${data['priceWholesale'] ?? 0}`;
+        if (before && (before.expiry ?? '') !== (data['expiry'] ?? '')) changes['الصلاحية'] = `${before.expiry ?? '—'} → ${data['expiry'] ?? '—'}`;
+        if (Object.keys(changes).length) audit('update', 'possys_products', cur['id'], { product: before?.name, ...changes });
+      }
       else {
         if (!data['barcode']) data['barcode'] = '2' + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 900) + 100);
         await this.d.products.add(data);
