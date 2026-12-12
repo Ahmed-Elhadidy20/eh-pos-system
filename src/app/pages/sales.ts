@@ -44,12 +44,14 @@ import { printReceipt, printReturn, printThermal, thermalPayload } from '../rece
 
     @if (ret(); as r) {
       <app-modal [title]="'مرتجع من فاتورة ' + num(r.sale.no)" (closed)="ret.set(null)">
-        <div class="table-wrap"><table><thead><tr><th>الصنف</th><th>المتاح للإرجاع</th><th>كمية المرتجع</th></tr></thead><tbody>
+        <div class="table-wrap"><table><thead><tr><th>الصنف</th><th>سعر الفاتورة</th><th>المتاح للإرجاع</th><th>كمية المرتجع</th><th>القيمة</th></tr></thead><tbody>
           @for (l of r.lines; track l.item.productId) {
-            <tr><td>{{ l.item.name }}</td><td>{{ num(l.max) }}</td>
-              <td><input class="input" style="width:90px" type="number" min="0" [max]="l.max" step="any" [value]="l.qty" (input)="setRetQty(l.item.productId, $any($event.target).value)" /></td></tr>
+            <tr><td>{{ l.item.name }}</td><td>{{ money(l.item.price) }}</td><td>{{ num(l.max) }}</td>
+              <td><input class="input" style="width:90px" type="number" min="0" [max]="l.max" step="any" [value]="l.qty" (input)="setRetQty(l.item.productId, $any($event.target).value)" /></td>
+              <td>{{ money(l.qty * l.item.price) }}</td></tr>
           }
         </tbody></table></div>
+        <div class="muted small" style="margin-top:8px">المرتجع بيتحسب بسعر الفاتورة الأصلي وقت البيع — مش بسعر الصنف الحالي في المخزن.</div>
         <div class="field" style="margin-top:12px"><label>طريقة رد المبلغ</label>
           <select class="select" (change)="setMethod($any($event.target).value)">
             <option value="cash" [selected]="r.method === 'cash'">نقداً من الدرج</option>
