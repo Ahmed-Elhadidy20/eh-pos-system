@@ -54,6 +54,49 @@ const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرت
         <app-table [rows]="d.categories.items()" [cols]="catCols" [actions]="catActs()" />
       </div>
     }
+    @if (importOpen()) {
+      <app-modal title="استيراد من Excel/CSV" width="760px" (closed)="closeImport()">
+        <div class="field">
+          <label>ملف CSV (أو ملف Excel محوّل إلى CSV)</label>
+          <div class="row" style="gap:8px;align-items:center">
+            <label class="btn sm" style="cursor:pointer">اختيار ملف<input type="file" accept=".csv,.txt,text/csv" style="display:none" (change)="onImportFile($event)" /></label>
+            <span class="muted" style="font-size:12px">الترتيب: الاسم، الباركود، القسم، سعر البيع، التكلفة، المخزون، حد التنبيه، الوحدة، سعر الجملة، الصلاحية</span>
+          </div>
+        </div>
+        <div class="field">
+          <label>أو الصق البيانات هنا</label>
+          <textarea class="input" rows="6" style="width:100%" placeholder="اسم المنتج,الباركود,القسم,سعر البيع,التكلفة,المخزون" [value]="importText()" (input)="setImportText($any($event.target).value)"></textarea>
+        </div>
+        @if (importErrors().length) {
+          <div style="margin-bottom:8px;color:var(--danger);font-size:13px">
+            {{ importErrors().length }} سطر فيه مشكلة: {{ importErrors().join(' · ') }}
+          </div>
+        }
+        @if (importPreview().length) {
+          <div style="max-height:200px;overflow:auto;margin-bottom:10px">
+            <table>
+              <thead><tr><th>الاسم</th><th>الباركود</th><th>القسم</th><th>سعر البيع</th><th>سعر الجملة</th><th>المخزون</th></tr></thead>
+              <tbody>
+                @for (r of importPreview(); track $index) {
+                  <tr>
+                    <td>{{ r.name }}</td>
+                    <td class="ltr">{{ r.barcode || '—' }}</td>
+                    <td>{{ r.category || '—' }}</td>
+                    <td>{{ money(r.price) }}</td>
+                    <td>{{ r.priceWholesale ? money(r.priceWholesale) : '—' }}</td>
+                    <td>{{ num(r.stock) }} {{ r.unit }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        <div class="row" style="gap:8px;justify-content:flex-end">
+          <button class="btn" type="button" (click)="closeImport()">إلغاء</button>
+          <button class="btn primary" type="button" [disabled]="busy() || !importPreview().length" (click)="runImport()">استيراد {{ importPreview().length }} صنف</button>
+        </div>
+      </app-modal>
+    }
     @if (form(); as f) {
       <app-modal [title]="f['id'] ? 'تعديل منتج' : 'منتج جديد'" (closed)="form.set(null)">
         <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="saveProduct($event)" (cancel)="form.set(null)">
@@ -86,6 +129,8 @@ export class Products {
   protected d = inject(Data);
   protected auth = inject(Auth);
   private ui = inject(Ui);
+  protected money = money;
+  protected num = num;
   protected tab = signal<'p' | 'c'>('p');
   protected form = signal<Record<string, any> | null>(null);
   protected cat = signal<Record<string, any> | null>(null);
