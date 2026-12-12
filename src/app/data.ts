@@ -10,6 +10,16 @@ export interface Category extends Base { name: string }
 export interface Product extends Base {
   name: string; barcode: string; sku: string; categoryId: string; unit: string;
   cost: number; price: number; stock: number; minStock: number; active: boolean;
+  /** سعر الجملة (اختياري) — بيظهر في الكاشير كسعر تاني للاختيار */
+  priceWholesale?: number;
+  /** صورة المنتج (dataURL مصغّرة) */
+  image?: string;
+  /** تاريخ انتهاء الصلاحية yyyy-mm-dd (اختياري) */
+  expiry?: string;
+  /** رقم الدفعة/التشغيلة */
+  batch?: string;
+  /** تتبّع الصلاحية مفعّل لهذا الصنف */
+  trackExpiry?: boolean;
 }
 export interface Customer extends Base { name: string; phone: string; address: string; creditLimit: number; balance: number; notes: string }
 export interface Supplier extends Base { name: string; phone: string; address: string; balance: number; notes: string }
@@ -18,6 +28,12 @@ export interface Sale extends Base {
   no: number; date: string; at: string; shiftId: string; cashierId: string; cashierName: string;
   customerId: string; customerName: string; items: SaleItem[];
   subtotal: number; discount: number; tax: number; total: number;
+  /** نوع الخصم اللي اتطبق: مبلغ أو نسبة */
+  discountKind?: 'amount' | 'percent';
+  /** قيمة الخصم كما أدخلها الكاشير (مبلغ أو نسبة) */
+  discountInput?: number;
+  /** اسم من وافق على الخصم لو عدّى الحد المسموح */
+  discountApprovedBy?: string;
   cash: number; card: number; wallet: number; credit: number; change: number;
   returned?: Record<string, number>; returnedTotal?: number;
 }
@@ -37,6 +53,11 @@ export interface Shift extends Base {
 export interface CashMove extends Base { shiftId: string; type: 'in' | 'out'; amount: number; reason: string; at: string; date: string; byName: string }
 export interface CustPayment extends Base { customerId: string; customerName: string; amount: number; method: 'cash' | 'card'; shiftId: string; date: string; at: string; note: string }
 export interface SuppPayment extends Base { supplierId: string; supplierName: string; amount: number; date: string; note: string }
+/** مصروف مستقل بره درج الكاشير: إيجار، كهرباء، رواتب، صيانة… */
+export interface Expense extends Base {
+  date: string; category: string; amount: number; note: string;
+  method: 'cash' | 'bank' | 'wallet'; paidBy: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class Data {
@@ -54,6 +75,7 @@ export class Data {
   readonly cashMoves = new Coll<CashMove>('possys_cash_moves', 'shifts.manage', { field: 'date', days: 400 });
   readonly custPays = new Coll<CustPayment>('possys_cust_payments', 'customers.view', { field: 'date', days: 400 });
   readonly suppPays = new Coll<SuppPayment>('possys_supp_payments', 'purchases.view', { field: 'date', days: 400 });
+  readonly expenses = new Coll<Expense>('possys_expenses', 'reports.view', { field: 'date', days: 400 });
 
   readonly myShift = computed(() => {
     const uid = this.auth.profile()?.uid;
@@ -95,6 +117,7 @@ export class Data {
   async completeSale(d: {
     items: SaleItem[]; discount: number; tax: number; cash: number; card: number; wallet?: number; credit: number; change: number;
     customer?: Customer;
+    discountKind?: 'amount' | 'percent'; discountInput?: number; discountApprovedBy?: string;
   }) {
     const shift = this.myShift();
     if (!shift) throw new Error('افتح وردية أولاً');
@@ -126,6 +149,7 @@ export class Data {
         no: n, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
         customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
         items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
+        discountKind: d.discountKind ?? 'amount', discountInput: d.discountInput ?? d.discount, discountApprovedBy: d.discountApprovedBy ?? '',
         cash: round2(d.cash - d.change), card: d.card, wallet: round2(d.wallet ?? 0), credit: d.credit, change: d.change,
         returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
       });
@@ -194,6 +218,13 @@ export class Data {
     b.set(this.ref('stock_moves', this.moves.newId()), { productId: p.id, productName: p.name, type: 'adjust', qty: diff, ref: 'جرد', note, ...st, by: m.name, createdAt: st.at, createdBy: m.id });
     await b.commit();
   }
+
+  async addExpense(d: { date: string; category: string; amount: number; note: string; method: 'cash' | 'bank' | 'wallet' }) {
+    const st = this.stamp(), m = this.me();
+    await this.expenses.add({ date: d.date, category: d.category, amount: round2(d.amount), note: d.note, method: d.method, paidBy: m.name });
+    return st;
+  }
+  async removeExpense(id: string) { await this.expenses.remove(id); }
 
   async collectFromCustomer(c: Customer, amount: number, method: 'cash' | 'card', note: string) {
     const shift = this.myShift();
