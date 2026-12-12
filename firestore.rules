@@ -237,6 +237,12 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if (resource.data.demo == true && canP('settings.edit'));
     }
+    match /possys_expenses/{id} {
+      allow read: if canP('expenses.manage');
+      allow create: if canP('expenses.manage');
+      allow update: if canP('expenses.manage');
+      allow delete: if canP('expenses.manage') || (resource.data.demo == true && canP('settings.edit'));
+    }
 
     // ======================= clinicsys =======================
     function okC() {
