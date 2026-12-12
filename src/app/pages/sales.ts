@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Auth } from '../core/auth';
-import { addDays, dateTimeAr, dayKey, money, num, sumBy } from '../core/fmt';
+import { addDays, dateAr, dateTimeAr, dayKey, money, num, sumBy } from '../core/fmt';
 import { AppTable, Modal, Ui, type Col, type RowAction } from '../core/ui';
 import { Data, type Sale } from '../data';
 import { printReceipt, printReturn, printThermal, thermalPayload } from '../receipt';
@@ -12,8 +12,8 @@ import { printReceipt, printReturn, printThermal, thermalPayload } from '../rece
     <div class="card">
       <div class="page-head"><h2>سجل المبيعات</h2></div>
       <div class="toolbar" style="margin:10px 0">
-        <label class="small muted">من</label><input class="input" style="width:160px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
-        <label class="small muted">إلى</label><input class="input" style="width:160px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
+        <label class="small muted">من</label><input class="input" style="width:150px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" /><span class="chip">{{ dateAr(from()) }}</span>
+        <label class="small muted">إلى</label><input class="input" style="width:150px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" /><span class="chip">{{ dateAr(to()) }}</span>
         <input class="input" style="max-width:260px" type="search" placeholder="بحث برقم الفاتورة أو الكاشير أو العميل…" [value]="q()" (input)="q.set($any($event.target).value)" />
         <span class="chip">{{ num(shown().length) }} فاتورة · {{ money(total()) }}</span>
       </div>
@@ -71,7 +71,7 @@ export class Sales {
   protected d = inject(Data);
   protected auth = inject(Auth);
   private ui = inject(Ui);
-  protected num = num; protected money = money; protected dateTimeAr = dateTimeAr;
+  protected num = num; protected money = money; protected dateTimeAr = dateTimeAr; protected dateAr = dateAr;
   protected from = signal(dayKey(addDays(new Date(), -7)));
   protected to = signal(dayKey());
   protected view = signal<Sale | null>(null);
