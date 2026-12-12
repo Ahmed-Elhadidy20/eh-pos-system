@@ -80,18 +80,18 @@ export class Coll<T extends Base> {
   newId() { return doc(collection(db, this.name)).id; }
   ref(id: string) { return doc(db, this.name, id); }
 
-  async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId()) {
+  async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId(), details: Record<string, unknown> = {}) {
     await settle(setDoc(this.ref(id), { ...data, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' }));
-    this.log('create', id);
+    this.log('create', id, details);
     return id;
   }
   async set(id: string, data: Record<string, unknown>) {
     await settle(setDoc(this.ref(id), data, { merge: true }));    this.log('update', id);
   }
-  async update(id: string, patch: Record<string, unknown>) {
-    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));    this.log('update', id);
+  async update(id: string, patch: Record<string, unknown>, details: Record<string, unknown> = {}) {
+    await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() }));    this.log('update', id, details);
   }
-  async remove(id: string) { await settle(deleteDoc(this.ref(id))); this.log('delete', id); }
+  async remove(id: string, details: Record<string, unknown> = {}) { await settle(deleteDoc(this.ref(id))); this.log('delete', id, details); }
   /** سجل التغييرات: بيتكتب بعد نجاح العملية، وفشله ما يفشّلش العملية نفسها. */
   private log(action: string, id: string, details: Record<string, unknown> = {}) {
     if (!whoami.id) return;
