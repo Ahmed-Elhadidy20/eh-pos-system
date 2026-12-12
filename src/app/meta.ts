@@ -22,6 +22,7 @@ export const PERMS = [
   { group: 'الخزينة', key: 'shifts.view', label: 'عرض كل الورديات' },
   { group: 'الخزينة', key: 'cash.move', label: 'إيداع وسحب من الدرج' },
   { group: 'التقارير', key: 'reports.view', label: 'عرض التقارير' },
+  { group: 'التقارير', key: 'costs.view', label: 'عرض سعر الشراء والربح' },
   { group: 'الإدارة', key: 'users.view', label: 'عرض المستخدمين والأدوار' },
   { group: 'الإدارة', key: 'users.edit', label: 'إدارة المستخدمين والأدوار' },
   { group: 'الإدارة', key: 'settings.edit', label: 'تعديل إعدادات المتجر' },
@@ -34,8 +35,10 @@ export const DEFAULT_ROLES: Record<string, { name: string; perms: string[] }> = 
     name: 'كاشير',
     perms: ['products.view', 'stock.view', 'sales.create', 'sales.view', 'returns.create', 'customers.view', 'customers.edit', 'customers.pay', 'shifts.manage', 'cash.move'],
   },
-  stock: { name: 'أمين مخزن', perms: ['products.view', 'products.edit', 'stock.view', 'stock.adjust', 'purchases.view', 'purchases.edit'] },
+  stock: { name: 'أمين مخزن', perms: ['products.view', 'products.edit', 'stock.view', 'stock.adjust', 'purchases.view', 'purchases.edit', 'costs.view'] },
 };
+/** زائر الديمو: يجرّب الكاشير والمنتجات فقط — مفيش تقارير ولا ربح ولا عملاء ولا آجل ولا مشتريات ولا موردين. */
+export const DEMO_PERMS = ['products.view', 'stock.view', 'sales.create', 'sales.view', 'shifts.manage'];
 export const ROLE_LABELS: Record<string, string> = Object.fromEntries(Object.entries(DEFAULT_ROLES).map(([k, v]) => [k, v.name]));
 
 export const NAV: { path: string; label: string; ico: string; perm?: string }[] = [
