@@ -22,7 +22,22 @@ const TYPES: Record<string, string> = { sale: 'بيع', return: 'مرتجع', pu
       <button [class.on]="tab() === 's'" (click)="tab.set('s')">الأرصدة</button>
       <button [class.on]="tab() === 'l'" (click)="tab.set('l')">تنبيهات النقص</button>
       <button [class.on]="tab() === 'm'" (click)="tab.set('m')">حركة المخزون</button>
+      <button [class.on]="tab() === 'o'" (click)="tab.set('o')">اقتراح طلب بضاعة</button>
     </div>
+    @if (tab() === 'o') {
+      <div class="card">
+        <div class="toolbar">
+          <span class="chip">تغطية {{ num(coverDays()) }} يوم</span>
+          <button class="btn sm" (click)="coverDays.set(7)">أسبوع</button>
+          <button class="btn sm" (click)="coverDays.set(14)">أسبوعين</button>
+          <button class="btn sm" (click)="coverDays.set(30)">شهر</button>
+          <span class="sp"></span>
+          <button class="btn" (click)="copyOrder()"><i class="ic ic-file"></i> نسخ قائمة الطلب</button>
+        </div>
+        <p class="muted small" style="margin-bottom:10px">الكمية المقترحة = (متوسط البيع اليومي في آخر ٣٠ يوم × تغطية {{ num(coverDays()) }} يوم) + حد التنبيه − الرصيد الحالي. الأصناف اللي ملهاش بيع خلال الفترة مش داخلة.</p>
+        <app-table [rows]="suggested()" [cols]="orderCols" csv="order-suggestion" [title]="'اقتراح طلب بضاعة'" [searchable]="false" />
+      </div>
+    } @else {
     <div class="card">
       @if (tab() === 'm') {
         <app-table [rows]="moves()" [cols]="mCols" csv="stock-moves" [title]="'حركة المخزون'" [pageSize]="20" placeholder="بحث باسم الصنف…" />
@@ -30,6 +45,7 @@ const TYPES: Record<string, string> = { sale: 'بيع', return: 'مرتجع', pu
         <app-table [rows]="tab() === 'l' ? d.lowStock() : active()" [cols]="cols" [actions]="acts()" csv="stock" [title]="'المخزون'" placeholder="بحث بالاسم أو الباركود…" [searchKeys]="key" />
       }
     </div>
+    }
     @if (adj(); as p) {
       <app-modal [title]="'جرد: ' + p.name" width="440px" (closed)="adj.set(null)">
         <p class="muted small" style="margin-bottom:10px">الرصيد المسجل: {{ num(p.stock) }} {{ p.unit }}</p>
@@ -44,7 +60,48 @@ export class Stock {
   private auth = inject(Auth);
   private ui = inject(Ui);
   protected num = num; protected money = money;
-  protected tab = signal<'s' | 'l' | 'm'>('s');
+  protected tab = signal<'s' | 'l' | 'm' | 'o'>('s');
+  protected coverDays = signal(14);
+  /** متوسط البيع اليومي لكل صنف في آخر ٣٠ يوم — أساس اقتراح الطلب. */
+  private sold30 = computed(() => {
+    const from = new Date(); from.setDate(from.getDate() - 30);
+    const fromKey = from.toISOString().slice(0, 10);
+    const m = new Map<string, number>();
+    for (const s of this.d.sales.items()) {
+      if (s.date < fromKey) continue;
+      for (const i of s.items) m.set(i.productId, (m.get(i.productId) ?? 0) + i.qty);
+    }
+    return m;
+  });
+  protected suggested = computed(() => {
+    const cover = this.coverDays();
+    return this.active()
+      .map((p) => {
+        const sold = this.sold30().get(p.id) ?? 0;
+        const perDay = sold / 30;
+        const need = Math.ceil(perDay * cover + (p.minStock ?? 0) - p.stock);
+        return { ...p, sold, perDay: Math.round(perDay * 100) / 100, suggest: sold > 0 ? Math.max(0, need) : 0, cost: Math.max(0, need) * (p.cost ?? 0) };
+      })
+      .filter((p) => p.suggest > 0)
+      .sort((a, b) => b.cost - a.cost);
+  });
+  protected orderCols: Col<any>[] = [
+    { label: 'الصنف', val: (p) => p.name },
+    { label: 'الرصيد', val: (p) => num(p.stock), raw: (p) => p.stock },
+    { label: 'مبيع ٣٠ يوم', val: (p) => num(p.sold), raw: (p) => p.sold },
+    { label: 'متوسط يومي', val: (p) => num(p.perDay), raw: (p) => p.perDay },
+    { label: 'الكمية المقترحة', val: (p) => num(p.suggest), raw: (p) => p.suggest },
+    { label: 'تكلفة تقديرية', val: (p) => money(p.cost), raw: (p) => p.cost },
+  ];
+  async copyOrder() {
+    const rows = this.suggested();
+    if (!rows.length) return this.ui.toast('مفيش أصناف محتاجة طلب دلوقتي');
+    const lines = rows.map((p) => `${p.name}: ${num(p.suggest)} ${p.unit ?? ''}`.trim());
+    const total = rows.reduce((n, p) => n + p.cost, 0);
+    const txt = 'قائمة طلب بضاعة — ' + new Date().toLocaleDateString('ar-EG') + '\n' + lines.join('\n') + `\n\nتكلفة تقديرية: ${money(total)}`;
+    try { await navigator.clipboard.writeText(txt); this.ui.toast('تم نسخ قائمة الطلب'); }
+    catch { this.ui.toast('المتصفح منع النسخ', 'err'); }
+  }
   protected adj = signal<Product | null>(null);
   protected reasons = ['جرد دوري', 'تالف', 'فاقد / عجز', 'زيادة', 'تصحيح خطأ'].map((r) => ({ v: r, l: r }));
   protected active = computed(() => this.d.products.items().filter((p) => p.active));
