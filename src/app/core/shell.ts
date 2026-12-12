@@ -6,6 +6,7 @@ import { pendingWrites } from './store';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
 import { Landing } from '../pages/landing';
+import { maybeAutoBackup } from './autobackup';
 import { icoClass } from './icons';
 
 /** Route guard: requires the permission in route data (`data: { perm: 'patients.view' }`). */
@@ -161,6 +162,14 @@ export class Shell {
       if (main) main.scrollTop = 0;
       window.scrollTo(0, 0);
     };
+    // نسخة احتياطية تلقائية مرة واحدة في اليوم (على جهاز المدير بس)
+    const started = { done: false };
+    const autoBackup = () => {
+      if (started.done || this.auth.state() !== 'in' || !this.auth.can('settings.edit')) return;
+      started.done = true;
+      void maybeAutoBackup();
+    };
+    router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(autoBackup);
     router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(upd);
     router.events.subscribe((e) => {
       if (e instanceof NavigationStart) this.navigating.set(true);
