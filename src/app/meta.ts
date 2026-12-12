@@ -24,6 +24,7 @@ export const PERMS = [
   { group: 'التقارير', key: 'reports.view', label: 'عرض التقارير' },
   { group: 'التقارير', key: 'costs.view', label: 'عرض سعر الشراء والربح' },
   { group: 'المبيعات', key: 'discounts.override', label: 'تجاوز حد الخصم بدون موافقة' },
+  { group: 'المبيعات', key: 'returns.override', label: 'تنفيذ مرتجع بدون موافقة مدير' },
   { group: 'التقارير', key: 'expenses.manage', label: 'إدارة المصروفات' },
   { group: 'الإدارة', key: 'users.view', label: 'عرض المستخدمين والأدوار' },
   { group: 'الإدارة', key: 'users.edit', label: 'إدارة المستخدمين والأدوار' },
