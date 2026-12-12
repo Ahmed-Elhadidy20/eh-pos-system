@@ -59,7 +59,16 @@ export class Audit {
       this.err.set((e as Error)?.message ?? 'خطأ غير متوقع');
     }
   }
-  protected act(a: string) { return a === 'create' ? 'إضافة' : a === 'update' ? 'تعديل' : a === 'delete' ? 'حذف' : a; }
+  protected act(a: string) {
+    const m: Record<string, string> = { create: 'إضافة', update: 'تعديل', delete: 'حذف', login: 'دخول', logout: 'خروج', open: 'فتح وردية', close: 'إغلاق وردية', return: 'مرتجع', collect: 'تحصيل' };
+    return m[a] ?? a;
+  }
   protected ent(e: string) { return (e || '').replace('possys_', ''); }
-  protected sum(e: Entry) { const k = Object.keys(e.details || {}); return k.length ? k.map((x) => x + ': ' + String(e.details[x])).join(' · ') : ''; }
+  protected sum(e: Entry) {
+    const d = e.details || {};
+    const k = Object.keys(d);
+    if (!k.length) return '';
+    const fmt = (v: unknown) => (v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([a, b]) => a + ' ' + b).join(', ') : String(v));
+    return k.map((x) => x + ': ' + fmt(d[x])).join(' · ');
+  }
 }
