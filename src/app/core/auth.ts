@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
-import { Coll, audit, whoami } from './store';
+import { Coll, audit, currentStore, whoami } from './store';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
 
 export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
@@ -79,7 +79,7 @@ export class Auth {
   private onUser(u: User | null) {
     this.unsubProfile?.(); this.unsubRole?.();
     Coll.setReady(false);
-    this.profile.set(null); this.perms.set([]); whoami.id = ''; whoami.name = ''; this.loggedIn = false;
+    this.profile.set(null); this.perms.set([]); whoami.id = ''; whoami.name = ''; currentStore.id = ''; this.loggedIn = false;
     if (!u || u.isAnonymous) {
       if (u?.isAnonymous) void signOut(fbAuth);
       this.set('out');
@@ -95,6 +95,7 @@ export class Auth {
         }
         const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
         this.profile.set(p); whoami.id = p.uid; whoami.name = p.name;
+        currentStore.id = String((p as unknown as Record<string, unknown>)['storeId'] ?? '');
         // تسجيل الدخول بيتكتب مرة واحدة لكل جلسة متصفح: تحديث الصفحة أو فتح تاب تاني مش حركة جديدة.
         const now = Date.now();
         let prev: { uid: string; at: number } = { uid: '', at: 0 };
