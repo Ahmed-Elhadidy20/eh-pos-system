@@ -57,6 +57,26 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
           <div class="card"><h3>مستحقات الموردين ({{ money(suppDue()) }})</h3><app-table [rows]="creditors()" [cols]="debtCols" [searchable]="false" csv="supplier-dues" [title]="'مستحقات الموردين'" /></div>
         </div>
       }
+      @case ('ins') {
+        <div class="card no-print">
+          <div class="toolbar">
+            <label class="small muted">فترة الركود</label>
+            @for (d of deadWindows; track d) { <button class="btn sm" [class.primary]="deadDays() === d" (click)="deadDays.set(d)">{{ num(d) }} يوم</button> }
+            <span class="sp"></span>
+            <span class="chip">بضاعة راكدة بقيمة {{ money(deadValue()) }}</span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>أصناف راكدة (مفيش عليها بيع من {{ num(deadDays()) }} يوم)</h3>
+          <app-table [rows]="dead()" [cols]="deadCols" csv="dead-stock" [title]="'البضاعة الراكدة'" />
+        </div>
+        <div class="grid g-2">
+          <div class="card"><h3>أعلى ١٠ أصناف ربحاً</h3><app-table [rows]="topProfit()" [cols]="aggCols" [searchable]="false" csv="top-profit" [title]="'أعلى ربح'" /></div>
+          <div class="card"><h3>ساعات الذروة (عدد الفواتير)</h3>
+            @if (peak().some((v) => v > 0)) { <app-bar-chart [labels]="peakLabels" [values]="peak()" /> } @else { <div class="empty">لا فواتير في الفترة</div> }
+          </div>
+        </div>
+      }
       @case ('close') {
         <div class="card no-print">
           <div class="toolbar">
@@ -130,8 +150,8 @@ export class Reports {
   protected num = num; protected money = money; protected dateAr = dateAr; protected dayKey = dayKey; protected addDays = addDays;
   protected from = signal(dayKey(addDays(new Date(), -29)));
   protected to = signal(dayKey());
-  protected tab = signal<'over' | 'prod' | 'cash' | 'stock' | 'debt' | 'close'>('over');
-  protected tabs = [{ k: 'over', l: 'نظرة عامة' }, { k: 'prod', l: 'المنتجات' }, { k: 'cash', l: 'الكاشير' }, { k: 'stock', l: 'المخزون' }, { k: 'debt', l: 'الذمم' }, { k: 'close', l: 'إغلاق اليوم' }] as const;
+  protected tab = signal<'over' | 'prod' | 'cash' | 'stock' | 'debt' | 'close' | 'ins'>('over');
+  protected tabs = [{ k: 'over', l: 'نظرة عامة' }, { k: 'prod', l: 'المنتجات' }, { k: 'cash', l: 'الكاشير' }, { k: 'stock', l: 'المخزون' }, { k: 'debt', l: 'الذمم' }, { k: 'ins', l: 'تحليلات' }, { k: 'close', l: 'إغلاق اليوم' }] as const;
   range(n: number) { this.from.set(dayKey(addDays(new Date(), -n))); this.to.set(dayKey()); }
   print() { window.print(); }
 
@@ -184,6 +204,46 @@ export class Reports {
   protected custDebt = computed(() => sumBy(this.debtors(), (c) => c.balance));
   protected suppDue = computed(() => sumBy(this.creditors(), (c) => c.balance));
   protected debtCols: Col<any>[] = [{ label: 'الاسم', val: (c) => c.name }, { label: 'الهاتف', val: (c) => c.phone, cls: 'ltr' }, { label: 'المبلغ', val: (c) => money(c.balance), raw: (c) => c.balance }];
+
+  /* ---------- تحليلات: راكد / ربح / ذروة ---------- */
+  protected deadDays = signal(30);
+  protected deadWindows = [30, 60, 90];
+  /** آخر تاريخ بيع لكل صنف في آخر سنة */
+  private lastSold = computed(() => {
+    const m = new Map<string, string>();
+    for (const s of this.d.sales.items()) {
+      for (const i of s.items) {
+        const prev = m.get(i.productId);
+        if (!prev || s.date > prev) m.set(i.productId, s.date);
+      }
+    }
+    return m;
+  });
+  protected dead = computed(() => {
+    const cut = dayKey(addDays(new Date(), -this.deadDays()));
+    return this.d.products.items()
+      .filter((p) => p.active && p.stock > 0 && (this.lastSold().get(p.id) ?? '') < cut)
+      .map((p) => ({ ...p, lastSold: this.lastSold().get(p.id) ?? '—', tied: round2(Math.max(0, p.stock) * p.cost) }))
+      .sort((a, b) => b.tied - a.tied);
+  });
+  protected deadValue = computed(() => round2(sumBy(this.dead(), (p) => p.tied)));
+  protected deadCols: Col<any>[] = [
+    { label: 'الصنف', val: (p) => p.name },
+    { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
+    { label: 'الرصيد', val: (p) => num(p.stock), raw: (p) => p.stock },
+    { label: 'قيمة راكدة (تكلفة)', val: (p) => money(p.tied), raw: (p) => p.tied },
+    { label: 'آخر بيع', val: (p) => (p.lastSold === '—' ? 'مفيش بيع' : dateAr(p.lastSold)), raw: (p) => p.lastSold },
+  ];
+  protected topProfit = computed(() => [...this.byProduct()].sort((a, b) => b.profit - a.profit).slice(0, 10));
+  protected peakLabels = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
+  protected peak = computed(() => {
+    const arr = new Array(24).fill(0) as number[];
+    for (const s of this.sales()) {
+      const h = Number(String(s.at).slice(11, 13));
+      if (h >= 0 && h < 24) arr[h]++;
+    }
+    return arr;
+  });
 
   /* ---------- تقرير إغلاق اليوم (Z) ---------- */
   protected zDay = signal(dayKey());
