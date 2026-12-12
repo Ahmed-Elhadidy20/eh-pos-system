@@ -165,9 +165,9 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
       </app-modal>
     }
     @if (approveOpen()) {
-      <app-modal title="موافقة المدير على الخصم" width="440px" (closed)="approveOpen.set(false)">
-        <p class="muted small" style="margin-bottom:10px">الخصم المطلوب {{ num(discountPct()) }}٪ والحد المسموح {{ num(maxDiscountPct()) }}٪. المدير يدخل بياناته للموافقة.</p>
-        <app-form [fields]="approveFields" submitLabel="موافقة وإتمام" [busy]="busy()" (save)="approve($event)" (cancel)="approveOpen.set(false)" />
+      <app-modal title="موافقة المدير" width="440px" (closed)="approveOpen.set(false)">
+        <div class="warn-box small" style="margin-bottom:10px">{{ approveNote() }}</div>
+        <app-form [fields]="approveFields" submitLabel="موافقة وتنفيذ" [busy]="busy()" (save)="approve($event)" (cancel)="approveOpen.set(false)" />
       </app-modal>
     }
     @if (newCust()) {
@@ -238,6 +238,9 @@ export class Cashier {
   protected discKind = signal<'amount' | 'percent'>('amount');
   protected approvedBy = signal('');
   protected approveOpen = signal(false);
+  /** الإجراء المستني للموافقة: خصم، حذف صنف، مسح الفاتورة… */
+  protected pending = signal<null | (() => void)>(null);
+  protected approveNote = signal('');
   protected approveFields: Field[] = [
     { key: 'user', label: 'اسم مستخدم المدير', required: true, full: true },
     { key: 'pass', label: 'كلمة المرور', type: 'password', required: true, full: true },
@@ -409,14 +412,31 @@ export class Cashier {
     if (!(q > 0)) return this.remove(l);
     if (!this.allowNeg() && q > l.stock) { this.ui.toast(`المتاح ${num(l.stock)} فقط`, 'err'); return; }
     this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, qty: q } : x)));
-  }  remove(l: Line) { this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId)); if (!this.lines().length) this.discount.set(0); }
+  }  /** حذف صنف من الفاتورة بيمس الخصم/الإجمالي — محتاج موافقة مدير لو الكاشير مش عنده صلاحية التجاوز. */
+  remove(l: Line) {
+    if (this.auth.can('discounts.override')) return this.doRemove(l);
+    this.askApproval(`حذف الصنف «${l.name}» من الفاتورة (قيمته ${money(l.price * l.qty)}).`, () => this.doRemove(l));
+  }
+  private doRemove(l: Line) {
+    this.lines.update((ls) => ls.filter((x) => x.productId !== l.productId));
+    if (!this.lines().length) this.discount.set(0);
+  }
+  private askApproval(note: string, action: () => void) {
+    this.approveNote.set(note + ' المدير يدخل بياناته للموافقة.');
+    this.pending.set(action);
+    this.approveOpen.set(true);
+  }
   /** خصم لكل صنف بالنسبة المئوية: بيعدّل سعر البيع في السطر نفسه */
   setLineDisc(l: Line, v: string) {
     const d = Math.min(100, Math.max(0, Number(v) || 0));
     this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, disc: d, price: round2(x.listPrice * (1 - d / 100)) } : x)));
   }
   setDiscount(v: string) { this.discount.set(Math.max(0, Number(v) || 0)); }
-  async clear() { if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset(); }
+  async clear() {
+    if (!this.lines().length) return;
+    if (!this.auth.can('discounts.override')) return this.askApproval('مسح الفاتورة الحالية بالكامل.', () => this.reset());
+    if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset();
+  }
   private reset() { this.lines.set([]); this.discount.set(0); this.discKind.set('amount'); this.approvedBy.set(''); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
 
   hold() {
@@ -432,7 +452,10 @@ export class Cashier {
 
   /** لو الخصم عدّى الحد المسموح، بنطلب موافقة مدير قبل فتح نافذة الدفع. */
   startPay() {
-    if (this.needsApproval()) { this.approveOpen.set(true); return; }
+    if (this.needsApproval()) {
+      this.askApproval(`الخصم المطلوب ${num(this.discountPct())}٪ والحد المسموح ${num(this.maxDiscountPct())}٪.`, () => this.pay());
+      return;
+    }
     this.pay();
   }
   async approve(v: Record<string, any>) {
@@ -441,8 +464,10 @@ export class Cashier {
       const name = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
       this.approvedBy.set(name);
       this.approveOpen.set(false);
-      this.ui.toast('تم اعتماد الخصم بواسطة ' + name);
-      this.pay();
+      this.ui.toast('تمت الموافقة بواسطة ' + name);
+      const act = this.pending();
+      this.pending.set(null);
+      if (act) act(); else this.pay();
     } catch (e) { this.ui.error(e); }
     this.busy.set(false);
   }
