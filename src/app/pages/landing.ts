@@ -3,11 +3,11 @@ import { Meta } from '../core/meta-store';
 import { APP_ICON, APP_TITLE } from '../meta';
 import { icoClass } from '../core/icons';
 
-const WA_FREE = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D9%85%D8%AC%D8%A7%D9%86%D9%8A%D8%A9.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
-const WA_BASIC = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D8%A3%D8%B3%D8%A7%D8%B3%D9%8A%D8%A9%20%28299%20%D8%AC%D9%86%D9%8A%D9%87%20%D8%B4%D9%87%D8%B1%D9%8A%D9%8B%D8%A7%29.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
-const WA_PRO = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D8%A7%D8%AD%D8%AA%D8%B1%D8%A7%D9%81%D9%8A%D8%A9%20%28499%20%D8%AC%D9%86%D9%8A%D9%87%20%D8%B4%D9%87%D8%B1%D9%8A%D9%8B%D8%A7%29.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
+const WA_BASIC = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D8%A3%D8%B3%D8%A7%D8%B3%D9%8A%D8%A9%20%28%D8%AA%D8%B1%D9%83%D9%8A%D8%A8%202500%20%D8%AC%D9%86%D9%8A%D9%87%20%2B%20200%20%D8%AC%D9%86%D9%8A%D9%87%20%D8%B4%D9%87%D8%B1%D9%8A%D9%8B%D8%A7%29.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
+const WA_MID = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D9%85%D8%AA%D9%88%D8%B3%D8%B7%D8%A9%20%28%D8%AA%D8%B1%D9%83%D9%8A%D8%A8%203500%20%D8%AC%D9%86%D9%8A%D9%87%20%2B%20350%20%D8%AC%D9%86%D9%8A%D9%87%20%D8%B4%D9%87%D8%B1%D9%8A%D9%8B%D8%A7%29.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
+const WA_FULL = 'https://wa.me/201000412617?text=%D8%A3%D9%87%D9%84%D9%8B%D8%A7%20%D8%A3%D8%AD%D9%85%D8%AF%D8%8C%20%D8%B9%D8%A7%D9%8A%D8%B2%20%D8%A3%D8%B7%D9%84%D8%A8%20%D8%A7%D8%B4%D8%AA%D8%B1%D8%A7%D9%83%20%D9%86%D8%B8%D8%A7%D9%85%20%D8%A7%D9%84%D9%83%D8%A7%D8%B4%D9%8A%D8%B1%20%D9%81%D9%8A%20%D8%A7%D9%84%D8%AE%D8%B7%D8%A9%20%D8%A7%D9%84%D9%83%D8%A7%D9%85%D9%84%D8%A9%20%28%D8%AA%D8%B1%D9%83%D9%8A%D8%A8%205000%20%D8%AC%D9%86%D9%8A%D9%87%20%2B%20550%20%D8%AC%D9%86%D9%8A%D9%87%20%D8%B4%D9%87%D8%B1%D9%8A%D9%8B%D8%A7%29.%20%D9%85%D9%85%D9%83%D9%86%20%D8%A7%D9%84%D8%AA%D9%81%D8%A7%D8%B5%D9%8A%D9%84%20%D9%88%D8%B7%D8%B1%D9%8A%D9%82%D8%A9%20%D8%A7%D9%84%D8%A8%D8%AF%D8%A1%D8%9F';
 
-interface Plan { name: string; price: string; per: string; items: string[]; cta: string; wa: string; best?: boolean }
+interface Plan { name: string; price: string; install: string; per: string; items: string[]; cta: string; wa: string; best?: boolean }
 
 /** صفحة هبوط عامة: بتظهر للي داخل على النظام من غير حساب — فيها المميزات والأسعار ووسيلة تواصل. */
 @Component({
@@ -42,9 +42,16 @@ interface Plan { name: string; price: string; per: string; items: string[]; cta:
               @if (p.best) { <div class="tag">الأكثر اختياراً</div> }
               <div class="bold plan-name">{{ p.name }}</div>
               <div class="plan-price">{{ p.price }}<span class="muted small">{{ p.per }}</span></div>
+              <div class="muted small">{{ p.install }}</div>
               <ul>@for (i of p.items; track i) { <li>{{ i }}</li> }</ul>
               <a class="btn block" [class.primary]="p.best" [href]="p.wa" target="_blank" rel="noopener">{{ p.cta }}</a>
             </div>
+          }
+        </div>
+        <p class="muted small" style="margin-top:12px">{{ trialNote }}</p>
+        <div class="lp-grid" style="margin-top:10px">
+          @for (x of extras; track x.t) {
+            <div class="lp-card"><div class="bold">{{ x.t }}</div><div class="muted small">{{ x.p }}</div></div>
           }
         </div>
       </section>
@@ -105,13 +112,41 @@ export class Landing {
     { i: '📈', t: 'تقارير وإغلاق', d: 'أرباح وأصناف راكدة وساعات ذروة، وتقرير إغلاق يومي جاهز للطباعة أو الواتساب.' },
     { i: '🔐', t: 'صلاحيات وسجل', d: 'كل مستخدم بصلاحيات محددة، وسجل تغييرات لكل عملية في النظام.' },
   ];
-  protected plans = computed<Plan[]>(() => {
-    const basic = String(this.meta.get('planBasicPrice') ?? '299');
-    const pro = String(this.meta.get('planProPrice') ?? '499');
-    return [
-      { name: 'مجاني', price: '0 ج.م', per: ' / للتجربة', cta: 'ابدأ مجانًا', wa: WA_FREE, items: ['فرع واحد', 'مستخدمان', 'كاشير ومخزون وتقارير أساسية'] },
-      { name: 'أساسي', price: basic + ' ج.م', per: ' / شهرياً', cta: 'اطلب الاشتراك', wa: WA_BASIC, items: ['مستخدمون غير محدودين', 'آجل العملاء والورديات', 'باركود وتاريخ صلاحية للأصناف', 'تقارير وتصدير Excel و PDF'], best: true },
-      { name: 'احترافي', price: pro + ' ج.م', per: ' / شهرياً', cta: 'اطلب الاشتراك', wa: WA_PRO, items: ['كل مزايا الأساسي', 'نسخ احتياطي تلقائي يومي', 'دعم أولوية وتدريب على التشغيل'] },
-    ];
-  });
+  protected plans = computed<Plan[]>(() => [
+    {
+      name: 'أساسي', price: '200 ج.م', install: 'تركيب 2500 ج.م مرة واحدة', per: ' / شهرياً', cta: 'اطلب الخطة', wa: WA_BASIC,
+      items: [
+        'جهاز واحد',
+        'بيع وباركود ومخزون وفواتير ومرتجعات وورديات',
+        'إيصال حراري 80 مم',
+        'تقارير أساسية',
+        'تدريب بسيط على التليفون ودعم عادي',
+      ],
+    },
+    {
+      name: 'متوسط', price: '350 ج.م', install: 'تركيب 3500 ج.م مرة واحدة', per: ' / شهرياً', cta: 'اطلب الخطة', wa: WA_MID, best: true,
+      items: [
+        'كل اللي في الأساسي + جهازين',
+        'موردين ومشتريات',
+        'عملاء وآجل ودفع مقسّم',
+        'صلاحيات مستخدمين وسجل تدقيق',
+        'نسخ احتياطي يومي',
+      ],
+    },
+    {
+      name: 'كامل', price: '550 ج.م', install: 'تركيب 5000 ج.م مرة واحدة', per: ' / شهرياً', cta: 'اطلب الخطة', wa: WA_FULL,
+      items: [
+        'كل اللي في المتوسط',
+        'فروع ومخازن متعددة وجرد',
+        'تقارير متقدمة وتصدير Excel و PDF',
+        'تركيب على أجهزة المحل وتدريب حضوري',
+        'دعم أولوية',
+      ],
+    },
+  ]);
+  protected trialNote = 'تجربة 14 يوم قبل الاشتراك — والاشتراك السنوي بيحسب السنة بعشر شهور.';
+  protected extras = [
+    { t: 'جهاز إضافي', p: '500 ج.م / سنة' },
+    { t: 'فرع إضافي', p: '+2000 ج.م / سنة' },
+  ];
 }
