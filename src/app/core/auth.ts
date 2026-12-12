@@ -95,9 +95,12 @@ export class Auth {
         }
         const p = { ...(snap.data() as Omit<Profile, 'uid'>), uid: u.uid } as Profile;
         this.profile.set(p); whoami.id = p.uid; whoami.name = p.name;
+        // تسجيل الدخول بيتكتب مرة واحدة لكل جلسة متصفح: تحديث الصفحة أو فتح تاب تاني مش حركة جديدة.
         const now = Date.now();
-        if (this.lastLoginAudit.uid !== p.uid || now - this.lastLoginAudit.at > 30000) {
-          this.lastLoginAudit = { uid: p.uid, at: now };
+        let prev: { uid: string; at: number } = { uid: '', at: 0 };
+        try { prev = JSON.parse(sessionStorage.getItem('possys.loginAudit') ?? '{"uid":"","at":0}'); } catch { /* تجاهل */ }
+        if (prev.uid !== p.uid || now - prev.at > 6 * 60 * 60_000) {
+          try { sessionStorage.setItem('possys.loginAudit', JSON.stringify({ uid: p.uid, at: now })); } catch { /* تجاهل */ }
           audit('login', 'possys_users', p.uid, { user: p.name, role: p.role });
         }
         this.loggedIn = true;
