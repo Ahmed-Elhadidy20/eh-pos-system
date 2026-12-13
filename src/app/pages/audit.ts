@@ -15,7 +15,6 @@ const ENTITIES: Record<string, string> = {
   cash_moves: 'حركة الدرج', cust_payments: 'تحصيل عملاء', supp_payments: 'سداد موردين',
   expenses: 'المصروفات', users: 'المستخدمون', roles: 'الأدوار', settings: 'الإعدادات',
   stock_moves: 'حركة المخزون', audit: 'السجل', store: 'المتجر', backup: 'النسخ الاحتياطي',
-  expenses: 'المصروفات',
 };
 
 /** أسماء الحقول اللي بتظهر في التفاصيل — عربية بدل المفاتيح الإنجليزية. */
