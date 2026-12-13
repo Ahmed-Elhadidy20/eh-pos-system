@@ -29,7 +29,7 @@ export class Ui {
     this.toasts.update((t) => [...t, { id, msg, kind }]);
     setTimeout(() => this.toasts.update((t) => t.filter((x) => x.id !== id)), kind === 'err' ? 4000 : 3000);
   }
-  error(e: unknown) { this.toast(errText(e), 'err'); }
+  error(e: unknown) { console.error('[pos]', e); this.toast(errText(e), 'err'); }
   confirm(msg: string, ok = 'تأكيد', danger = false) {
     return new Promise<boolean>((res) => this.dialog.set({ msg, ok, danger, res }));
   }

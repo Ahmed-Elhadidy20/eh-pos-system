@@ -29,9 +29,12 @@ export function audit(action: string, entity: string, entityId: string, details:
   }).catch(() => undefined);
 }
 
-/** Wait for a write but do not hang the screen when offline: queued writes sync later. */
-export function settle<T>(p: Promise<T>, ms = 6000): Promise<T | void> {
-  return Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
+/** Wait for a write but never swallow a failure: a rejection or a timeout becomes a visible error. */
+export function settle<T>(p: Promise<T>, ms = 8000): Promise<T | void> {
+  return Promise.race([
+    p,
+    new Promise<void>((_, rej) => setTimeout(() => rej(new Error('تعذر الحفظ — تحقق من الاتصال وحاول مرة أخرى. لو المشكلة فضلت كلم المدير')), ms)),
+  ]);
 }
 
 /**

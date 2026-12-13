@@ -3,7 +3,7 @@ import { addDoc, collection, increment, writeBatch, doc, runTransaction } from '
 import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
-import { Coll, audit, type Base } from './core/store';
+import { Coll, audit, currentStore, type Base } from './core/store';
 import { dayKey, round2, sumBy } from './core/fmt';
 
 export interface Category extends Base { name: string }
@@ -86,7 +86,12 @@ export class Data {
 
   private me() { const p = this.auth.profile()!; return { id: p.uid, name: p.name }; }
   private ref(coll: string, id: string) { return doc(db, 'possys_' + coll, id); }
-  private stamp() { const n = new Date(); return { at: n.toISOString(), date: dayKey(n) }; }
+  // كل مستند بيتكتب بختم فيه المتجر — من غير storeId القواعد بترفض البيع/المرتجع/الحركات
+  private stamp() {
+    const n = new Date();
+    const store = currentStore.id ? { storeId: currentStore.id } : {};
+    return { at: n.toISOString(), date: dayKey(n), ...store };
+  }
 
   /** Expected cash in the drawer for a shift: opening + cash sales - cash refunds + cash in - cash out + cash collections. */
   expectedCash(s: Shift) {
