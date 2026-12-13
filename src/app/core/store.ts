@@ -100,7 +100,9 @@ export class Coll<T extends Base> {
     return id;
   }
   async set(id: string, data: Record<string, unknown>) {
-    await settle(setDoc(this.ref(id), data, { merge: true }));    this.log('update', id);
+    // ختم المتجر على أي كتابة كاملة (الديمو/الاسترجاع) عشان المستند ما يختفيش بعد تشغيل العزل
+    const store = currentStore.id && !this.name.endsWith('_audit') ? { storeId: currentStore.id } : {};
+    await settle(setDoc(this.ref(id), { ...data, ...store }, { merge: true }));    this.log('update', id);
   }
   async update(id: string, patch: Record<string, unknown>, details: Record<string, unknown> = {}) {
     pendingWrites.update((n) => n + 1);
@@ -122,7 +124,8 @@ export class Coll<T extends Base> {
   }
   /** كل مستندات المجموعة مع بياناتها، بغض النظر عن نافذة التاريخ المحمّلة في الشاشة. */
   async allDocs(): Promise<{ id: string; data: any }[]> {
-    const snap = await getDocs(query(collection(db, this.name)));
+    const scoped = ISOLATION_ON && currentStore.id && !this.name.endsWith('_audit') ? [where('storeId', '==', currentStore.id)] : [];
+    const snap = await getDocs(query(collection(db, this.name), ...scoped));
     return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   }
 }

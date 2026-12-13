@@ -1,5 +1,6 @@
 import { esc } from './fmt';
-import { collection, deleteDoc, doc, getDocs, setDoc, Timestamp, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore';
+import { ISOLATION_ON, currentStore } from './store';
 import { db } from './firebase';
 import { PREFIX } from '../meta';
 // مكتبات التصدير تُحمَّل عند الطلب فقط (import ديناميكي) حتى لا تثقل تحميل التطبيق على الهاتف.
@@ -181,7 +182,9 @@ export async function backupAll(onProgress?: (done: number, total: number, name:
   const collections: BackupFile['collections'] = {};
   let done = 0;
   for (const name of BACKUP_COLLECTIONS) {
-    const snap = await getDocs(collection(db, `${PREFIX}_${name}`));
+    // النسخة الاحتياطية للمتجر الحالي بس (سجل التغييرات مستقل ومفيهوش storeId للسجلات القديمة)
+    const scoped = ISOLATION_ON && currentStore.id && name !== 'audit' ? [where('storeId', '==', currentStore.id)] : [];
+    const snap = await getDocs(query(collection(db, `${PREFIX}_${name}`), ...scoped));
     collections[name] = snap.docs.map((d) => ({ id: d.id, data: d.data() as Record<string, unknown> }));
     onProgress?.(++done, BACKUP_COLLECTIONS.length, name);
   }
@@ -235,7 +238,8 @@ export async function restoreAll(f: BackupFile, onProgress?: (done: number, tota
       } else {
         for (let i = 0; i < rows.length; i += 400) {
           const b = writeBatch(db);
-          for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), r.data, { merge: true });
+          const store = currentStore.id ? { storeId: currentStore.id } : {};
+          for (const r of rows.slice(i, i + 400)) b.set(doc(db, `${PREFIX}_${name}`, r.id), { ...r.data, ...store }, { merge: true });
           await b.commit();
           written += Math.min(400, rows.length - i);
         }

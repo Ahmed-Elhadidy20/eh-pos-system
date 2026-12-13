@@ -1,7 +1,7 @@
-import { collection, doc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, query, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './core/firebase';
 import { dayKey, round2 } from './core/fmt';
-import { Coll } from './core/store';
+import { Coll, ISOLATION_ON, currentStore } from './core/store';
 import { Data } from './data';
 import { PREFIX } from './meta';
 
@@ -198,11 +198,12 @@ export async function seedDemo(d: Data, byName: string) {
   const maxNo = (docs: { data: () => Record<string, unknown> }[], floor: number) =>
     docs.reduce((m, x) => Math.max(m, Number(x.data()['no']) || 0), floor);
   try {
+    const scoped = ISOLATION_ON && currentStore.id ? [where('storeId', '==', currentStore.id)] : [];
     const [sl, rt, pu, sh] = await Promise.all([
-      getDocs(collection(db, PREFIX + '_sales')),
-      getDocs(collection(db, PREFIX + '_returns')),
-      getDocs(collection(db, PREFIX + '_purchases')),
-      getDocs(collection(db, PREFIX + '_shifts')),
+      getDocs(query(collection(db, PREFIX + '_sales'), ...scoped)),
+      getDocs(query(collection(db, PREFIX + '_returns'), ...scoped)),
+      getDocs(query(collection(db, PREFIX + '_purchases'), ...scoped)),
+      getDocs(query(collection(db, PREFIX + '_shifts'), ...scoped)),
     ]);
     counters['sale'] = maxNo(sl.docs, counters['sale']);
     counters['return'] = maxNo(rt.docs, counters['return']);
