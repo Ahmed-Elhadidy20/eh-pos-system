@@ -34,6 +34,7 @@ const VAL_AR: Record<string, string> = {
   cash: 'نقدي', card: 'بطاقة', wallet: 'محفظة', credit: 'آجل', bank: 'بنكي', adjust: 'تسوية', purchase: 'شراء',
   sale: 'بيع', return: 'مرتجع', in: 'إدخال', out: 'إخراج', admin: 'مدير', cashier: 'كاشير', stockkeeper: 'أمين مخزن',
   demo: 'زائر', open: 'مفتوحة', closed: 'مقفولة', true: 'نعم', false: 'لا',
+  amount: 'مبلغ', percent: 'نسبة', main: 'المتجر الرئيسي', blockExpired: 'منع المنتهي',
 };
 
 /** توقيت القاهرة — السجل بيتخزن بتوقيت UTC، ولازم يتعرض بتوقيت المتجر. */
