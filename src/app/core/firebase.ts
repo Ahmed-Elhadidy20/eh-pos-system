@@ -1,7 +1,7 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
-import { initializeFirestore, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
 import { firebaseConfig } from './firebase-config';
 
 export const fbApp = initializeApp(firebaseConfig);
@@ -20,9 +20,12 @@ export const db = initializeFirestore(fbApp, {
   localCache: persistentLocalCache({ tabManager: persistentSingleTabManager({ forceOwnership: true }) }),
 });
 
-/** A second Auth instance, used only so an admin can create another user without being signed out. */
-export function secondaryAuth() {
-  const existing = getApps().find((a) => a.name === 'secondary');
-  return getAuth(existing ?? initializeApp(firebaseConfig, 'secondary'));
+/** The secondary app, used so an admin can create a user or approve an action without leaving their session. */
+function secondaryApp() {
+  return getApps().find((a) => a.name === 'secondary') ?? initializeApp(firebaseConfig, 'secondary');
 }
+/** A second Auth instance, used only so an admin can create another user without being signed out. */
+export function secondaryAuth() { return getAuth(secondaryApp()); }
+/** Firestore bound to the secondary session — القراءة بتتنفذ بصلاحية المدير اللي بيوافق مش بصلاحية الكاشير. */
+export function secondaryDb() { return getFirestore(secondaryApp()); }
 export { getApp };

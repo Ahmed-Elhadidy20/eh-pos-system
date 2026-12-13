@@ -4,7 +4,7 @@ import {
   signOut, updatePassword, deleteUser, reauthenticateWithCredential, EmailAuthProvider, type User,
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
-import { db, fbAuth, secondaryAuth } from './firebase';
+import { db, fbAuth, secondaryAuth, secondaryDb } from './firebase';
 import { Coll, audit, currentStore, whoami } from './store';
 import { addStoreMember } from './isolation';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
@@ -189,7 +189,8 @@ export class Auth {
     const sa = secondaryAuth();
     try {
       const cred = await signInWithEmailAndPassword(sa, email, password);
-      const snap = await getDoc(doc(db, `${PREFIX}_users`, cred.user.uid));
+      // القراءة بجلسة المدير نفسه: قواعد Firestore ما بتسمحش للكاشير يقرا بروفايل حد تاني
+      const snap = await getDoc(doc(secondaryDb(), `${PREFIX}_users`, cred.user.uid));
       if (!snap.exists()) throw new Error('هذا المستخدم غير مسجل في النظام');
       const prof = snap.data() as { name?: string; role?: string; active?: boolean };
       if (!prof.active) throw new Error('هذا الحساب موقوف');
