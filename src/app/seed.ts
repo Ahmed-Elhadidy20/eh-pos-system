@@ -102,14 +102,15 @@ export async function seedDemo(d: Data, byName: string) {
     await put(d.suppliers, id, { name, phone, address, balance: 0, notes: '' });
   }
   const bal = writeBatch(db);
+  const st0 = currentStore.id ? { storeId: currentStore.id } : {};
   for (const [id, , , , , balance] of CUSTS) {
     if (!balance) continue;
-    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { customerId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed' });
+    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { customerId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed', ...st0 });
     bal.update(d.customers.ref(id), { balance, lastMovementId: 'bm-' + id, lastMovementKind: 'adjust', updatedAt: at(30, 9) });
   }
   for (const [id, , , , balance] of SUPPS) {
     if (!balance) continue;
-    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { supplierId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed' });
+    bal.set(doc(db, PREFIX + '_balance_moves', 'bm-' + id), { supplierId: id, amount: balance, reason: 'رصيد افتتاحي (بيانات تجريبية)', demo, createdAt: at(30, 9), createdBy: 'demo-seed', ...st0 });
     bal.update(d.suppliers.ref(id), { balance, lastMovementId: 'bm-' + id, lastMovementKind: 'adjust', updatedAt: at(30, 9) });
   }
   await bal.commit();

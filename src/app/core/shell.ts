@@ -2,7 +2,7 @@ import { Component, inject, signal, computed } from '@angular/core';
 import { NavigationCancel, NavigationEnd, NavigationError, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet, type CanActivateFn } from '@angular/router';
 import { filter } from 'rxjs';
 import { Auth, authMessage } from './auth';
-import { pendingWrites } from './store';
+import { dataErrors, pendingWrites } from './store';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
 import { Landing } from '../pages/landing';
@@ -111,7 +111,8 @@ export class LoginPage {
           <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة"><i class="ic ic-menu"></i></button>
           <h1>{{ pageTitle() }}</h1>
           <span class="sync-chip" [class.warn]="!online()" [class.busy]="pendingWrites() > 0" [title]="syncTitle()">
-            @if (!online()) { غير متصل } @else if (pendingWrites() > 0) { جارٍ الحفظ… } @else { متزامن }
+            @if (errCount() > 0) { تعذر تحميل البيانات — حدّث الصفحة }
+            @else if (!online()) { غير متصل } @else if (pendingWrites() > 0) { جارٍ الحفظ… } @else { متزامن }
           </span>
           <button class="btn sm tb-act" (click)="pw.set(true)" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور"><i class="ic ic-key"></i><span class="lbl">كلمة المرور</span></button>
           <button class="btn sm tb-act out" (click)="auth.logout()" title="تسجيل الخروج" aria-label="تسجيل الخروج"><i class="ic ic-logout"></i><span class="lbl">خروج</span></button>
@@ -144,6 +145,7 @@ export class Shell {
   protected online = signal(navigator.onLine);
   protected pageTitle = signal('');
   protected pendingWrites = pendingWrites;
+  protected errCount = computed(() => Object.keys(dataErrors()).length);
   protected syncTitle = computed(() => (!this.online() ? 'مفيش إنترنت — التغييرات بتتحفظ على الجهاز وهتتنقل لما النت يرجع' : this.pendingWrites() > 0 ? 'فيه تغييرات بتتحفظ دلوقتي' : 'كل التغييرات محفوظة على السحابة'));
   protected links = computed(() => NAV.filter((n) => this.auth.can(n.perm)));
   protected roleLabel = computed(() => ROLE_LABELS[this.auth.profile()?.role ?? ''] ?? this.auth.profile()?.role ?? '');

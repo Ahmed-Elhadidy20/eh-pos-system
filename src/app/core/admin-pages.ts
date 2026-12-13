@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Auth, authMessage, type Profile } from './auth';
-import { Coll } from './store';
+import { Coll, currentStore } from './store';
 import { AppForm, AppTable, Modal, Ui, type Col, type Field, type RowAction } from './ui';
 import { DEFAULT_ROLES, PERMS, PREFIX, ROLE_LABELS, USER_DOMAIN } from '../meta';
 import { dateAr, dayKey, money, num, sumBy } from './fmt';
@@ -188,7 +188,7 @@ export class RolesPage {
   async save() {
     const e = this.edit()!;
     const id = e.id === '_new' ? 'r' + Date.now().toString(36) : e.id;
-    await setDoc(doc(db, `${PREFIX}_roles`, id), { name: e.name, perms: e.perms, system: e.system ?? false });
+    await setDoc(doc(db, `${PREFIX}_roles`, id), { name: e.name, perms: e.perms, system: e.system ?? false, ...(currentStore.id ? { storeId: currentStore.id } : {}) });
     this.edit.set(null); this.ui.toast('تم حفظ الدور');
   }
   async remove(r: Role) {

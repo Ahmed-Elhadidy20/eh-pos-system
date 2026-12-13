@@ -19,6 +19,8 @@ export const ISOLATION_ON = true;
  */
 /** عدد الكتابات اللي لسه بتتحفظ — بيستخدمه مؤشر المزامنة في الشريط العلوي. */
 export const pendingWrites = signal(0);
+/** أخطاء قراءة المجموعات — الواجهة بتعرض منها تحذير «مش قادر أجيب البيانات» بدل ما تسكت. */
+export const dataErrors = signal<Record<string, string>>({});
 
 export function audit(action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
   if (!whoami.id) return;
@@ -70,19 +72,27 @@ export class Coll<T extends Base> {
     // عزل المتجر: الفلترة بتتفعّل بعد ما كل السجلات تتختم بالمتجر (بعد الترحيل ونشر القواعد).
     // سجل التغييرات مستقل: مستنداته القديمة مالهاش متجر (إضافة فقط) فما ينفعش تتفلتر.
     const scoped = ISOLATION_ON && currentStore.id && !this.name.endsWith('_audit') ? [where('storeId', '==', currentStore.id)] : [];
-    let q = query(collection(db, this.name), ...scoped);
-    if (this.since) {
-      const d = new Date(); d.setDate(d.getDate() - this.since.days);
-      q = query(collection(db, this.name), ...scoped, where(this.since.field, '>=', d.toISOString().slice(0, 10)));
-    }
+    // فلترة التاريخ على العميل: أي where تانية مع storeId محتاجة فهرس مركّب، ومن غيرها الاستعلام
+    // بيرمي «index required» على جهاز العميل. بيانات المتجر الواحد صغيرة، فالفلترة هنا أرخص وأأمن.
+    const q = query(collection(db, this.name), ...scoped);
+    const from = this.since ? (() => { const d = new Date(); d.setDate(d.getDate() - this.since!.days); return d.toISOString().slice(0, 10); })() : '';
     this.unsub = onSnapshot(
       q,
       (snap) => {
-        this.items.set(snap.docs.map((d) => ({ ...(d.data() as object), id: d.id }) as T));
+        const rows = snap.docs.map((d) => ({ ...(d.data() as object), id: d.id }) as T);
+        const kept = from ? rows.filter((r) => String((r as Record<string, unknown>)[this.since!.field] ?? '') >= from) : rows;
+        this.items.set(kept);
         this.loaded.set(true);
         this.error.set('');
+        dataErrors.update((m) => { if (!(this.name in m)) return m; const n = { ...m }; delete n[this.name]; return n; });
       },
-      (e) => { this.error.set(e.message); this.loaded.set(true); },
+      (e) => {
+        // أي فشل في القراءة لازم يبان: في الكونسول بالكود، وفي الواجهة برسالة
+        console.error('[pos] query failed', this.name, e);
+        this.error.set(e.message);
+        dataErrors.update((m) => ({ ...m, [this.name]: e.message }));
+        this.loaded.set(true);
+      },
     );
   }
   stop() {

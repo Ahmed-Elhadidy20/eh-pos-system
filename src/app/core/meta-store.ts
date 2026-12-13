@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { doc, onSnapshot, runTransaction, setDoc, type Unsubscribe } from 'firebase/firestore';
 import { db } from './firebase';
-import { Coll } from './store';
+import { Coll, currentStore } from './store';
 import { ORG_KEY, PREFIX, SETTINGS_DEFAULTS } from '../meta';
 import { OrgName } from './export';
 
@@ -30,7 +30,7 @@ export class Meta {
     }, () => undefined);
   }
   get<T = any>(k: string): T { return this.settings()[k] as T; }
-  save(v: Record<string, any>) { return setDoc(doc(db, `${PREFIX}_meta`, 'settings'), v, { merge: true }); }
+  save(v: Record<string, any>) { return setDoc(doc(db, `${PREFIX}_meta`, 'settings'), { ...v, ...(currentStore.id ? { storeId: currentStore.id } : {}) }, { merge: true }); }
 
   /** Atomically take the next number of a named sequence. Needs a connection. */
   next(seq: string): Promise<number> {
