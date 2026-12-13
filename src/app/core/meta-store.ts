@@ -20,7 +20,11 @@ export class Meta {
   }
   private start() {
     this.unsub = onSnapshot(doc(db, `${PREFIX}_meta`, 'settings'), (s) => {
-      const v = { ...SETTINGS_DEFAULTS, ...(s.data() ?? {}) };
+      const v: Record<string, any> = { ...SETTINGS_DEFAULTS, ...(s.data() ?? {}) };
+      // أي حقل محفوظ فاضي بيرجع لقيمته الافتراضية (اسم المتجر مثلاً) عشان الإيصال ما يطلعش من غير اسم
+      for (const k of Object.keys(SETTINGS_DEFAULTS)) {
+        if (v[k] === '' || v[k] === null || v[k] === undefined) v[k] = (SETTINGS_DEFAULTS as Record<string, any>)[k];
+      }
       this.settings.set(v);
       OrgName.value = String(v[ORG_KEY] ?? '');
     }, () => undefined);
