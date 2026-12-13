@@ -251,7 +251,13 @@ export class Cashier {
     { key: 'pass', label: 'كلمة المرور', type: 'password', required: true, full: true },
   ];
   protected maxDiscountPct = computed(() => Number(this.d.meta.get('maxDiscountPercent') ?? 10));
-  protected discountPct = computed(() => (this.subtotal() > 0 ? round2((this.effDiscount() / this.subtotal()) * 100) : 0));
+  /** إجمالي قبل أي خصم (أسعار القائمة × الكميات) — عشان خصم السطر والخصم العام يتحسبوا مع بعض. */
+  protected grossSubtotal = computed(() => round2(sumBy(this.lines(), (l) => l.listPrice * l.qty)));
+  /** نسبة الخصم الفعلية: كل الفرق بين سعر القائمة والإجمالي النهائي (خصم سطور + خصم عام). */
+  protected discountPct = computed(() => {
+    const g = this.grossSubtotal();
+    return g > 0 ? round2(((g - (this.subtotal() - this.effDiscount())) / g) * 100) : 0;
+  });
   protected needsApproval = computed(() => this.discountPct() > this.maxDiscountPct() && !this.auth.can('discounts.override') && !this.approvedBy());
   protected paying = signal(false);
   protected busy = signal(false);
@@ -517,7 +523,7 @@ export class Cashier {
     try {
       if (this.isDemo()) {
         // وضع العرض: بنحسب الفاتورة ونطبعها محلياً، من غير أي كتابة على قاعدة البيانات
-        const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
+        const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice, cost: l.cost }));
         const total = this.total();
         this.paying.set(false);
         this.ui.toast('ده حساب عرض: الفاتورة اتحسبت بس مش هتتحفظ. اعمل حساب لمحلك عشان تبيع فعلاً.', 'err');
@@ -526,7 +532,7 @@ export class Cashier {
         this.busy.set(false);
         return;
       }
-      const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
+      const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice, cost: l.cost }));
       let cust: Customer | undefined = this.d.customers.get(this.custId());
       if (this.p.credit > 0) {
         const typed = this.typedName();

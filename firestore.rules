@@ -67,11 +67,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/possys_users/$(uid)).data.role in ['admin', 'manager']
         && get(/databases/$(database)/documents/possys_users/$(uid)).data.storeId == sid;
     }
+    // الخصم بيتقاس على إجمالي أسعار القائمة (grossTotal) بعد ما يتجمع خصم السطور مع الخصم العام
+    // (discountTotal) — عشان خصم السطر ما يبقاش باب خلفي. لو الحقلين مش موجودين بنرجع للخصم العام.
     function discountOkP(d) {
-      let disc = d.get('discount', 0);
-      let sub = d.get('subtotal', 0);
-      return disc is number && sub is number && disc >= 0 && (
-        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimitP())
+      let gross = d.get('grossTotal', d.get('subtotal', 0));
+      let dt = d.get('discountTotal', d.get('discount', 0));
+      return dt is number && gross is number && dt >= 0 && (
+        (gross <= 0 ? dt == 0 : (dt * 100.0 / gross) <= discountLimitP())
         || ('approvedByUid' in d && approverOkP(d.get('storeId', ''), d.approvedByUid))
       );
     }
@@ -359,11 +361,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/clinicsys_users/$(uid)).data.role in ['admin', 'manager']
         && get(/databases/$(database)/documents/clinicsys_users/$(uid)).data.storeId == sid;
     }
+    // الخصم بيتقاس على إجمالي أسعار القائمة (grossTotal) بعد ما يتجمع خصم السطور مع الخصم العام
+    // (discountTotal) — عشان خصم السطر ما يبقاش باب خلفي. لو الحقلين مش موجودين بنرجع للخصم العام.
     function discountOkC(d) {
-      let disc = d.get('discount', 0);
-      let sub = d.get('subtotal', 0);
-      return disc is number && sub is number && disc >= 0 && (
-        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimitC())
+      let gross = d.get('grossTotal', d.get('subtotal', 0));
+      let dt = d.get('discountTotal', d.get('discount', 0));
+      return dt is number && gross is number && dt >= 0 && (
+        (gross <= 0 ? dt == 0 : (dt * 100.0 / gross) <= discountLimitC())
         || ('approvedByUid' in d && approverOkC(d.get('storeId', ''), d.approvedByUid))
       );
     }

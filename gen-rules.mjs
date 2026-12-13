@@ -85,11 +85,13 @@ for (const s of cfg.systems) {
         && get(/databases/$(database)/documents/${p}_users/$(uid)).data.role in ['admin', 'manager']
         && get(/databases/$(database)/documents/${p}_users/$(uid)).data.storeId == sid;
     }
+    // الخصم بيتقاس على إجمالي أسعار القائمة (grossTotal) بعد ما يتجمع خصم السطور مع الخصم العام
+    // (discountTotal) — عشان خصم السطر ما يبقاش باب خلفي. لو الحقلين مش موجودين بنرجع للخصم العام.
     function discountOk${F}(d) {
-      let disc = d.get('discount', 0);
-      let sub = d.get('subtotal', 0);
-      return disc is number && sub is number && disc >= 0 && (
-        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimit${F}())
+      let gross = d.get('grossTotal', d.get('subtotal', 0));
+      let dt = d.get('discountTotal', d.get('discount', 0));
+      return dt is number && gross is number && dt >= 0 && (
+        (gross <= 0 ? dt == 0 : (dt * 100.0 / gross) <= discountLimit${F}())
         || ('approvedByUid' in d && approverOk${F}(d.get('storeId', ''), d.approvedByUid))
       );
     }

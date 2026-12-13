@@ -23,7 +23,7 @@ export interface Product extends Base {
 }
 export interface Customer extends Base { name: string; phone: string; address: string; creditLimit: number; balance: number; notes: string }
 export interface Supplier extends Base { name: string; phone: string; address: string; balance: number; notes: string }
-export interface SaleItem { productId: string; name: string; qty: number; price: number; cost: number }
+export interface SaleItem { productId: string; name: string; qty: number; price: number; listPrice?: number; cost: number }
 export interface Sale extends Base {
   no: number; date: string; at: string; shiftId: string; cashierId: string; cashierName: string;
   customerId: string; customerName: string; items: SaleItem[];
@@ -130,6 +130,9 @@ export class Data {
     if (!shift) throw new Error('افتح وردية أولاً');
     const subtotal = round2(sumBy(d.items, (i) => i.qty * i.price));
     const total = round2(subtotal - d.discount + d.tax);
+    // إجمالي أسعار القائمة قبل أي خصم (سطر أو عام) — القواعد بتتحقق منه عشان ما يبقاش فيه خصم مخفي
+    const grossTotal = round2(sumBy(d.items, (i) => i.qty * (i.listPrice ?? i.price)));
+    const discountTotal = round2(grossTotal - subtotal + d.discount);
     const m = this.me(), st = this.stamp();
     const id = this.sales.newId();
     const allowNeg = !!this.meta.settings()['allowNegativeStock'];
@@ -155,7 +158,7 @@ export class Data {
       tx.set(this.ref('sales', id), {
         no: n, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
         customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
-        items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
+        items: d.items, subtotal, grossTotal, discountTotal, discount: d.discount, tax: d.tax, total,
         discountKind: d.discountKind ?? 'amount', discountInput: d.discountInput ?? d.discount, discountApprovedBy: d.discountApprovedBy ?? '', approvedByUid: d.approvedByUid ?? '', approvedAt: d.approvedAt ?? '',
         cash: round2(d.cash - d.change), card: d.card, wallet: round2(d.wallet ?? 0), credit: d.credit, change: d.change,
         returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
