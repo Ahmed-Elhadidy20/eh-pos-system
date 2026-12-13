@@ -56,6 +56,51 @@ interface Plan { name: string; price: string; install: string; per: string; item
         </div>
       </section>
 
+      <section class="lp-plans">
+        <h2>شوف النظام من جوه</h2>
+        <div class="lp-shots">
+          <img src="shots/cashier.png" alt="شاشة الكاشير" loading="lazy" />
+          <img src="shots/products.png" alt="شاشة المنتجات والمخزون" loading="lazy" />
+          <img src="shots/audit.png" alt="سجل التغييرات" loading="lazy" />
+        </div>
+        <p class="muted small">لقطات حقيقية من النظام. تحب تشوفه شغال بنفسك؟ <a class="link" href="#/login">ادخل الديمو</a> أو ابعتلي على واتساب وأنا أعملك عرض مباشر.</p>
+      </section>
+
+      <section class="lp-faq">
+        <h2 style="text-align:center">أسئلة شائعة</h2>
+        <details><summary>الدفع إزاي؟</summary><p>التركيب بيتدفع مرة واحدة عند التسليم، والاشتراك الشهري بيتدفع أول كل شهر. الاشتراك السنوي بيحسب السنة بعشر شهور. الدفع كاش أو تحويل على رقم المحفظة، والفاتورة بتتسلم مع كل دفعة.</p></details>
+        <details><summary>أقدر ألغي؟ وهل فيه تعهد؟</summary><p>مفيش تعهد سنوي إجباري. تقدر توقف الاشتراك في أي وقت قبل بداية الشهر الجاي، والنظام بيفضل شغال لآخر شهر مدفوع. التركيب مش بيرجع لأنه شغل اتعمل على أرضك.</p></details>
+        <details><summary>بياناتي ملك مين؟ ولو سبت النظام أعمل إيه؟</summary><p>البيانات ملكك بالكامل. في أي وقت تطلب تصدير كامل (منتجات، عملاء، فواتير، مخزون) في ملف Excel أو نسخة احتياطية JSON، وتاخدها على فلاشة أو جوجل درايف. لو قررت تسيب النظام بنسلّمك نسخة كاملة ونقفل الحساب بعد تأكيدك.</p></details>
+        <details><summary>محتاج نت شغال طول الوقت؟</summary><p>لا. البيع بيكمل لو النت قطع ويتحفظ على الجهاز، وأول ما النت يرجع بيتزامن لوحده. أول تحميل للنظام بس محتاج نت.</p></details>
+        <details><summary>تتبّع الصلاحية داخل في أنهي خطة؟</summary><p>تتبّع صلاحية المنتجات (تنبيه قبل الانتهاء ومنع بيع المنتهي) موجود في كل الخطط، الأساسية قبل غيرها، من غير أي مقابل زيادة.</p></details>
+        <details><summary>بيشتغل على الموبايل؟</summary><p>أيوه. النظام بيشتغل من متصفح الموبايل والتابلت والكمبيوتر بنفس الحساب، والبيانات بتظهر على كل الأجهزة في نفس اللحظة.</p></details>
+        <details><summary>مين اللي عمل النظام؟</summary><p>أحمد علي مسعد الحديدي، مطوّر واجهات (Angular) وخبرة سنة في التيار الخفيف والأنظمة. شوف شغلي على <a class="link" href="https://resume-of-ahmed-al-hadidi.vercel.app" target="_blank" rel="noopener">البورتفوليو</a> و<a class="link" href="https://github.com/Ahmed-Elhadidy20" target="_blank" rel="noopener">جيت هاب</a>.</p></details>
+      </section>
+
+      <section class="lp-plans">
+        <h2>مين اللي عمل النظام</h2>
+        <div class="lp-about">
+          <div class="lp-card">
+            <div class="bold">أحمد علي مسعد الحديدي</div>
+            <div class="muted small">مطوّر واجهات Angular، وخبرة عملية في التيار الخفيف وتركيب الأنظمة. عمل النظام ده من الصفر لمحلات بلقاس والمنصورة.</div>
+          </div>
+          <div class="lp-card">
+            <div class="bold">شهادات</div>
+            <div class="muted small">ليسانس التاريخ والحضارة، كلية اللغة العربية بالمنصورة، جامعة الأزهر 2022 · ومنحة تطوير ويب من University of London.</div>
+          </div>
+          <div class="lp-card">
+            <div class="bold">شوف شغلي</div>
+            <div class="muted small">
+              <a class="link" href="https://resume-of-ahmed-al-hadidi.vercel.app" target="_blank" rel="noopener">البورتفوليو</a> ·
+              <a class="link" href="https://github.com/Ahmed-Elhadidy20" target="_blank" rel="noopener">جيت هاب</a> ·
+              <a class="link" href="https://youtube.com/@FutureLabCCTV" target="_blank" rel="noopener">يوتيوب</a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <a class="lp-wa-float" [href]="waGeneral" target="_blank" rel="noopener" aria-label="تواصل على واتساب">واتساب</a>
+
       <section class="lp-contact">
         <h2>تواصل معنا</h2>
         <div class="lp-card">
@@ -70,7 +115,19 @@ interface Plan { name: string; price: string; install: string; per: string; item
   `,
   styles: [`
     .lp { max-width: 1040px; margin-inline: auto; padding: 18px 16px 40px; }
-    .lp-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 18px; }
+    .lp-top { position: sticky; top: 0; z-index: 40; backdrop-filter: blur(8px); background: rgba(255,255,255,.92); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; }
+    .lp-wa-float { position: fixed; inset-inline-start: 16px; bottom: 18px; z-index: 60; display: inline-flex; align-items: center; gap: 8px;
+      background: #25d366; color: #fff; padding: 12px 16px; border-radius: 999px; font-weight: 700; box-shadow: 0 8px 22px rgba(0,0,0,.22); text-decoration: none; }
+    .lp-wa-float:hover { filter: brightness(1.05); }
+    .lp-shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 18px 0; }
+    .lp-shots img { width: 100%; border-radius: 14px; border: 1px solid var(--border); display: block; }
+    .lp-faq { max-width: 820px; margin: 26px auto; }
+    .lp-faq details { background: #fff; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
+    .lp-faq summary { cursor: pointer; font-weight: 700; }
+    .lp-faq p { margin: 8px 0 0; color: var(--muted); line-height: 1.8; }
+    .lp-about { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .lp-top-old { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 18px; }
     .lp-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; }
     .lp-hero { text-align: center; padding: 34px 10px 26px; }
     .lp-hero h1 { font-size: 30px; line-height: 1.35; margin-bottom: 12px; color: var(--brand); }
@@ -121,6 +178,7 @@ export class Landing {
         'جهاز واحد',
         'بيع وباركود ومخزون وفواتير ومرتجعات وورديات',
         'إيصال حراري 80 مم',
+        'تتبّع الصلاحية ومنع بيع المنتهي',
         'تقارير أساسية',
         'تدريب بسيط على التليفون ودعم عادي',
       ],
