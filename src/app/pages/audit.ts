@@ -6,7 +6,7 @@ import { AppTable, type Col } from '../core/ui';
 interface Entry { id: string; at: string; atAr: string; byName: string; action: string; entity: string; entityId: string; details: Record<string, unknown>; summary: string }
 
 const ACTIONS: Record<string, string> = {
-  create: 'إضافة', update: 'تعديل', delete: 'حذف', login: 'دخول', logout: 'خروج',
+  create: 'إضافة', update: 'تعديل', delete: 'حذف', login: 'دخول', logout: 'خروج', adjust: 'تسوية مخزون',
   open: 'فتح وردية', close: 'إغلاق وردية', return: 'مرتجع', collect: 'تحصيل', pay: 'سداد',
 };
 const ENTITIES: Record<string, string> = {
@@ -14,7 +14,8 @@ const ENTITIES: Record<string, string> = {
   sales: 'المبيعات', returns: 'المرتجعات', purchases: 'المشتريات', shifts: 'الورديات',
   cash_moves: 'حركة الدرج', cust_payments: 'تحصيل عملاء', supp_payments: 'سداد موردين',
   expenses: 'المصروفات', users: 'المستخدمون', roles: 'الأدوار', settings: 'الإعدادات',
-  stock_moves: 'حركة المخزون', audit: 'السجل',
+  stock_moves: 'حركة المخزون', audit: 'السجل', store: 'المتجر', backup: 'النسخ الاحتياطي',
+  expenses: 'المصروفات',
 };
 
 /** أسماء الحقول اللي بتظهر في التفاصيل — عربية بدل المفاتيح الإنجليزية. */
