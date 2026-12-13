@@ -25,6 +25,9 @@ const KEY_AR: Record<string, string> = {
   saleNo: 'رقم الفاتورة', items: 'الأصناف', stamped: 'سجلات مختمة', failed: 'مجموعات فشلت', window: 'نافذة الاستعادة',
   rows: 'السجلات', collections: 'المجموعات', note: 'ملاحظة', name: 'الاسم', reason: 'السبب', by: 'بواسطة',
   shift: 'الوردية', change: 'الباقي', paid: 'المدفوع', due: 'المتبقي', status: 'الحالة', type: 'النوع',
+  discount: 'الخصم', discountKind: 'نوع الخصم', discountInput: 'قيمة الخصم', cash: 'نقدي', card: 'بطاقة',
+  wallet: 'محفظة', credit: 'آجل', tax: 'ضريبة', returned: 'المرتجع', returnedTotal: 'إجمالي المرتجع',
+  priceWholesale: 'سعر الجملة', minStock: 'حد التنبيه', unit: 'الوحدة', barcode: 'الباركود', expiry: 'الصلاحية',
 };
 /** قيم إنجليزية بتتترجم لعربي مفهوم. */
 const VAL_AR: Record<string, string> = {
@@ -165,7 +168,9 @@ export class Audit {
       const t = String(v);
       return VAL_AR[t] ?? t;
     };
-    const keys = Object.keys(d);
+    // بنعرض القيم اللي فيها معلومة بس: الأصفار والحقول الفاضية بتتشال عشان التفاصيل تبقى مقروءة
+    const isEmpty = (v: unknown) => v === 0 || v === '' || v === null || v === undefined || v === false;
+    const keys = Object.keys(d).filter((k) => !isEmpty(d[k]));
     if (!keys.length) return e.entityId ? `رقم مرجعي: ${e.entityId}` : '—';
     return keys.map((k) => (KEY_AR[k] ?? k) + ': ' + fmt(d[k])).join(' · ');
   }
