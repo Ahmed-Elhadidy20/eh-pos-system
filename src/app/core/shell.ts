@@ -49,7 +49,7 @@ export const homeGuard: CanActivateFn = async () => {
         }
         @if (mode() === 'login') {
           <div class="demo-login">
-            <div class="small muted">للتجربة السريعة من غير حساب: ادخل كزائر (ديمو) — بيشوف المنتجات والكاشير فقط، من غير أرباح ولا تقارير ولا ديون.</div>
+            <div class="small muted">للتجربة السريعة من غير حساب: ادخل كزائر (ديمو) — بيشوف المنتجات والمخزون وسجل المبيعات، ويجرّب شاشة الكاشير كاملة في وضع العرض، من غير حفظ أو تعديل. الأرباح والتقارير والديون وإدارة المستخدمين مش متاحة للزائر.</div>
             <button class="btn block" [disabled]="busy()" (click)="demoLogin()"><i class="ic ic-user"></i> دخول سريع كزائر (ديمو)</button>
           </div>
         }

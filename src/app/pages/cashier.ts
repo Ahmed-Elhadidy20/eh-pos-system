@@ -17,7 +17,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
   imports: [Modal, AppForm],
   host: { '(window:keydown)': 'onKey($event)' },
   template: `
-    @if (!d.myShift()) {
+    @if (!d.myShift() && !isDemo()) {
       <div class="card" style="max-width:480px;margin-inline:auto">
         <h3><i class="ic ic-lock"></i> لا توجد وردية مفتوحة</h3>
         <p class="muted small" style="margin-bottom:12px">يجب فتح وردية بمبلغ افتتاحي في الدرج قبل البيع.</p>
@@ -46,7 +46,7 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           </div>
         </div>
         <div class="card cart">
-          <h3><i class="ic ic-receipt"></i> الفاتورة <span class="muted small">وردية #{{ num(d.myShift()!.no) }}</span></h3>
+          <h3><i class="ic ic-receipt"></i> الفاتورة <span class="muted small">{{ isDemo() ? 'وضع العرض' : 'وردية #' + num(d.myShift()?.no ?? 0) }}</span></h3>
           <div class="cart-lines">
             @for (l of lines(); track l.productId) {
               <div class="cl">
@@ -229,6 +229,8 @@ export class Cashier {
   protected auth = inject(Auth);
   /** الآجل والعملاء بيتخفوا لمن مالوش صلاحية عملاء (زي زائر الديمو). */
   protected canCredit = computed(() => this.auth.can('customers.view'));
+  /** حساب الزائر: بيجرّب الشاشة كاملة، بس مفيش حفظ ولا تعديل على السيرفر (القواعد بترفض أصلاً). */
+  protected isDemo = computed(() => this.auth.profile()?.role === 'demo');
   protected num = num; protected money = money;
   private scan = viewChild<ElementRef<HTMLInputElement>>('scan');
   protected q = signal('');
@@ -508,6 +510,17 @@ export class Cashier {
   async finish() {
     this.busy.set(true);
     try {
+      if (this.isDemo()) {
+        // وضع العرض: بنحسب الفاتورة ونطبعها محلياً، من غير أي كتابة على قاعدة البيانات
+        const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
+        const total = this.total();
+        this.paying.set(false);
+        this.ui.toast('ده حساب عرض: الفاتورة اتحسبت بس مش هتتحفظ. اعمل حساب لمحلك عشان تبيع فعلاً.', 'err');
+        printReceipt({ no: 0, at: new Date().toISOString(), cashierName: 'زائر (عرض)', customerName: '', items, subtotal: this.subtotal(), discount: this.effDiscount(), tax: this.tax(), total, cash: total, card: 0, wallet: 0, credit: 0, change: 0 } as any, this.d.meta.settings());
+        this.reset();
+        this.busy.set(false);
+        return;
+      }
       const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, cost: l.cost }));
       let cust: Customer | undefined = this.d.customers.get(this.custId());
       if (this.p.credit > 0) {
