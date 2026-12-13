@@ -58,9 +58,19 @@ npm run build        # production build in dist/pos
 5. **Firestore → Rules**: paste `firestore.rules` from this repo and publish.
 6. Sign in with the owner email set in `src/app/meta.ts` (`ADMIN_EMAIL`). On that first sign-in the app creates the admin profile and the four default roles. Other staff accounts are created from **المستخدمون**.
 
-### Using a client's own Firebase project
+### قاعدة بيانات منفصلة لكل عميل — 5 خطوات
 
-Change `firebase-config.ts`, publish `firestore.rules`, enable Email/Password, and set `ADMIN_EMAIL` in `src/app/meta.ts`. Nothing else is project-specific.
+كل عميل بياخد مشروع Firebase لوحده، وبياناته ما بتختلطش ببيانات أي حد تاني. الخطوات بالترتيب:
+
+1. **مشروع جديد:** من https://console.firebase.google.com → Add project. خطة Spark (مجانية) كافية للبداية. اسم المشروع زي `eh-pos-<اسم-المحل>`.
+2. **تطبيق ويب:** Project settings → Your apps → Web (`</>`) → سجّل التطبيق → انسخ كائن `firebaseConfig`.
+3. **التشغيل والصلاحيات:** Authentication → Sign-in method → فعّل **Email/Password**. بعدها Firestore Database → Create database (production mode).
+4. **القواعد:** Firestore → Rules → الصق محتوى `firestore.rules` من الريبو ده بالحرف → Publish. (الملف بيتبني من `rules.config.json` بـ `node gen-rules.mjs` — لو عدّلت في الكونفيج، ولّد الملف من جديد والصقه.)
+5. **البناء والنشر:** حط الـ`firebaseConfig` في `src/app/core/firebase-config.ts`، وغيّر `ADMIN_EMAIL` في `src/app/meta.ts` لإيميل صاحب المحل، بعدها `npm run build` وارفع `dist/pos` (Cloudflare Pages أو أي هوست ستاتيك). أول دخول بإيميل المدير بينشئ بروفايله والأدوار الافتراضية، وبعدها من **الإعدادات → تجهيز عزل المتجر** مرة واحدة عشان كل السجلات تتختم برقم المتجر.
+
+**التحقق بعد التسليم (دقيقتين):** من متصفح تاني (من غير تسجيل دخول) جرّب قراءة `https://firestore.googleapis.com/v1/projects/<PROJECT_ID>/databases/(default)/documents/possys_products` — لازم ترجع **403**. وحساب جديد متسجل من غير بروفايل لازم ياخد 403 في القراءة والكتابة.
+
+**ملاحظات:** الإعدادات بتتخزن في `possys_meta/settings` جوه نفس المشروع، ومفيش أي مفتاح أو سر في الكود غير `firebaseConfig` العام (اللي محمي بالقواعد). مفيش حاجة مشتركة بين عميل وعميل — لا قاعدة بيانات ولا مستخدمين ولا فواتير.
 
 ### Security rules model
 

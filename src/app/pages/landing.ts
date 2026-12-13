@@ -54,6 +54,28 @@ interface Plan { name: string; price: string; install: string; per: string; item
             <div class="lp-card"><div class="bold">{{ x.t }}</div><div class="muted small">{{ x.p }}</div></div>
           }
         </div>
+
+        <div class="lp-about" style="margin-top:16px;text-align:start">
+          <div class="lp-card">
+            <div class="bold">داخل في السعر</div>
+            <ul class="muted small" style="margin:6px 0 0;padding-inline-start:18px;line-height:1.9">
+              <li>حساب متجرك وبياناتك على قاعدة بيانات خاصة بمحلك — مش مشتركة مع أي عميل تاني.</li>
+              <li>التركيب مرة واحدة: إنشاء الحساب، رفع منتجاتك، وتدريب الموظفين على النظام.</li>
+              <li>تحديثات النظام طول مدة الاشتراك.</li>
+              <li>دعم فني على واتساب والتليفون.</li>
+              <li>تصدير بياناتك (Excel أو نسخة JSON كاملة) في أي وقت من غير مقابل.</li>
+            </ul>
+          </div>
+          <div class="lp-card">
+            <div class="bold">مش داخل في السعر</div>
+            <ul class="muted small" style="margin:6px 0 0;padding-inline-start:18px;line-height:1.9">
+              <li>الأجهزة: الكمبيوتر أو التابلت والطابعة الحرارية وقارئ الباركود — بنقولك تجيب إيه بالظبط وإنت بتشتري.</li>
+              <li>ورق الإيصالات الحراري.</li>
+              <li>خط الإنترنت في المحل.</li>
+              <li>أجهزة أو فروع زيادة عن اللي في خطتك — بند إضافي بسعره المكتوب فوق.</li>
+            </ul>
+          </div>
+        </div>
       </section>
 
       <section class="lp-plans">
