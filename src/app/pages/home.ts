@@ -14,7 +14,8 @@ import { Ui } from '../core/ui';
     <div class="card">
       <h3><i class="ic ic-user-check"></i> أهلاً {{ auth.profile()?.name }}</h3>
       @if (auth.can('sales.create')) {
-        @if (d.myShift(); as s) { <div class="hint-box">وردية #{{ num(s.no) }} مفتوحة. <a routerLink="/cashier" class="link">اذهب للكاشير</a></div> }
+        @if (!d.shifts.loaded()) { <div class="hint-box">جارٍ تحميل حالة الوردية…</div> }
+        @else if (d.myShift(); as s) { <div class="hint-box">وردية #{{ num(s.no) }} مفتوحة. <a routerLink="/cashier" class="link">اذهب للكاشير</a></div> }
         @else { <div class="warn-box">لا توجد وردية مفتوحة. <a routerLink="/shifts" class="link">افتح وردية</a> للبدء في البيع.</div> }
       }
     </div>

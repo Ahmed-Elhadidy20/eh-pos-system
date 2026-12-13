@@ -67,8 +67,8 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
             <div class="row">
               <span class="sp">خصم</span>
               <div class="row" style="gap:4px">
-                <button class="btn sm" [class.primary]="discKind() === 'amount'" type="button" (click)="discKind.set('amount')">ج.م</button>
-                <button class="btn sm" [class.primary]="discKind() === 'percent'" type="button" (click)="discKind.set('percent')">٪</button>
+                <button class="btn sm" [class.primary]="discKind() === 'amount'" type="button" (click)="setKind('amount')">ج.م</button>
+                <button class="btn sm" [class.primary]="discKind() === 'percent'" type="button" (click)="setKind('percent')">٪</button>
                 <input class="input" style="width:96px" type="number" min="0" [value]="discount()" (input)="setDiscount($any($event.target).value)" />
               </div>
             </div>
@@ -450,7 +450,18 @@ export class Cashier {
     const d = Math.min(100, Math.max(0, Number(v) || 0));
     this.lines.update((ls) => ls.map((x) => (x.productId === l.productId ? { ...x, disc: d, price: round2(x.listPrice * (1 - d / 100)) } : x)));
   }
-  setDiscount(v: string) { this.discount.set(Math.max(0, Number(v) || 0)); }
+  setDiscount(v: string) {
+    const n = Math.max(0, Number(v) || 0);
+    this.discount.set(this.discKind() === 'percent' ? Math.min(100, n) : round2(Math.min(n, this.subtotal())));
+  }
+  /** تبديل نوع الخصم بيحوّل الرقم نفسه (10٪ على 8 ج.م = 0.80 ج.م) بدل ما يفضل 10 */
+  setKind(k: 'amount' | 'percent') {
+    if (k === this.discKind()) return;
+    const eff = this.effDiscount();
+    if (k === 'percent') this.discount.set(this.subtotal() > 0 ? Math.min(100, round2((eff / this.subtotal()) * 100)) : 0);
+    else this.discount.set(round2(eff));
+    this.discKind.set(k);
+  }
   async clear() {
     if (!this.lines().length) return;
     if (!this.auth.can('discounts.override')) return this.askApproval('مسح الفاتورة الحالية بالكامل.', () => this.reset());

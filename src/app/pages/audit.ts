@@ -17,6 +17,22 @@ const ENTITIES: Record<string, string> = {
   stock_moves: 'حركة المخزون', audit: 'السجل',
 };
 
+/** أسماء الحقول اللي بتظهر في التفاصيل — عربية بدل المفاتيح الإنجليزية. */
+const KEY_AR: Record<string, string> = {
+  user: 'المستخدم', role: 'الدور', no: 'رقم', openingCash: 'نقدية البداية', expected: 'المتوقع', counted: 'المعدود',
+  diff: 'الفرق', total: 'الإجمالي', amount: 'المبلغ', method: 'طريقة الدفع', customer: 'العميل', supplier: 'المورد',
+  product: 'المنتج', productName: 'المنتج', qty: 'الكمية', stock: 'الرصيد', price: 'السعر', cost: 'التكلفة',
+  saleNo: 'رقم الفاتورة', items: 'الأصناف', stamped: 'سجلات مختمة', failed: 'مجموعات فشلت', window: 'نافذة الاستعادة',
+  rows: 'السجلات', collections: 'المجموعات', note: 'ملاحظة', name: 'الاسم', reason: 'السبب', by: 'بواسطة',
+  shift: 'الوردية', change: 'الباقي', paid: 'المدفوع', due: 'المتبقي', status: 'الحالة', type: 'النوع',
+};
+/** قيم إنجليزية بتتترجم لعربي مفهوم. */
+const VAL_AR: Record<string, string> = {
+  cash: 'نقدي', card: 'بطاقة', wallet: 'محفظة', credit: 'آجل', bank: 'بنكي', adjust: 'تسوية', purchase: 'شراء',
+  sale: 'بيع', return: 'مرتجع', in: 'إدخال', out: 'إخراج', admin: 'مدير', cashier: 'كاشير', stockkeeper: 'أمين مخزن',
+  demo: 'زائر', open: 'مفتوحة', closed: 'مقفولة', true: 'نعم', false: 'لا',
+};
+
 /** توقيت القاهرة — السجل بيتخزن بتوقيت UTC، ولازم يتعرض بتوقيت المتجر. */
 const cairo = (iso: string) => {
   const d = new Date(iso);
@@ -120,7 +136,17 @@ export class Audit {
         return entry;
       });
       rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-      this.all.set(rows.slice(0, 500));
+      // الحركة الواحدة ما تتكررش في العرض: نفس العملية ونفس السجل ونفس المستخدم خلال دقيقتين = سطر واحد
+      const out: (Entry & { times?: number })[] = [];
+      for (const r of rows) {
+        const prev = out[out.length - 1];
+        const same = prev && prev.action === r.action && prev.entity === r.entity && prev.entityId === r.entityId
+          && prev.byName === r.byName && Math.abs(new Date(prev.at).getTime() - new Date(r.at).getTime()) < 120000;
+        if (same) { prev.times = (prev.times ?? 1) + 1; continue; }
+        out.push({ ...r, times: 1 });
+      }
+      for (const r of out) if ((r.times ?? 1) > 1) r.summary = `${r.summary} (تكررت ${r.times} مرات في نفس الدقيقة)`;
+      this.all.set(out.slice(0, 500));
       this.err.set('');
     } catch (e) {
       this.err.set((e as Error)?.message ?? 'خطأ غير متوقع');
@@ -129,12 +155,18 @@ export class Audit {
   }
   protected act(a: string) { return ACTIONS[a] ?? a; }
   protected ent(e: string) { return ENTITIES[(e || '').replace('possys_', '')] ?? (e || '').replace('possys_', ''); }
-  /** تفاصيل مقروءة، ولو الحركة ملهاش تفاصيل بنعرض رقم السجل عشان تفضل قابلة للتتبع. */
+  /** تفاصيل مقروءة: أسماء حقول عربية وقيم مفهومة، ولو مفيش تفاصيل بنعرض رقم مرجعي. */
   protected sum(e: Entry) {
     const d = e.details || {};
+    const fmt = (v: unknown): string => {
+      if (v === null || v === undefined || v === '') return '—';
+      if (Array.isArray(v)) return v.map((x) => fmt(x)).join('، ');
+      if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).map(([a, b]) => (KEY_AR[a] ?? a) + ' ' + fmt(b)).join('، ');
+      const t = String(v);
+      return VAL_AR[t] ?? t;
+    };
     const keys = Object.keys(d);
-    if (!keys.length) return e.entityId ? `سجل #${e.entityId.slice(-6)}` : '—';
-    const fmt = (v: unknown) => (v && typeof v === 'object' ? Object.entries(v as Record<string, unknown>).map(([a, b]) => a + ' ' + b).join('، ') : String(v));
-    return keys.map((k) => k + ': ' + fmt(d[k])).join(' · ');
+    if (!keys.length) return e.entityId ? `رقم مرجعي: ${e.entityId}` : '—';
+    return keys.map((k) => (KEY_AR[k] ?? k) + ': ' + fmt(d[k])).join(' · ');
   }
 }

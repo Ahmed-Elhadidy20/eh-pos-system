@@ -25,7 +25,8 @@ function expiryBadge(p: Product): { t: string; k: 'danger' | 'warn' | 'success' 
   if (st === 'soon') return { t: 'قرب ينتهي', k: 'warn' as const };
   return { t: 'سليم', k: 'success' as const };
 }
-const UNITS = ['قطعة', 'كيلو', 'جرام', 'لتر', 'علبة', 'كرتونة', 'دستة', 'متر'].map((u) => ({ v: u, l: u }));
+const BASE_UNITS = ['قطعة', 'كيس', 'كيلو', 'جرام', 'لتر', 'علبة', 'عبوة', 'زجاجة', 'كرتونة', 'دستة', 'متر', 'شيكارة'];
+const UNITS = BASE_UNITS.map((u) => ({ v: u, l: u }));
 
 /** شاشة المنتجات: إضافة/تعديل/استيراد من CSV، وملصقات باركود. */
 @Component({
@@ -178,7 +179,7 @@ export class Products {
       { key: 'barcode', label: 'الباركود', ltr: true, validate: dup, hint: 'اتركه فارغاً أو اضغط توليد' },
       { key: 'sku', label: 'كود داخلي (SKU)', ltr: true },
       { key: 'categoryId', label: 'القسم', type: 'select', required: true, options: this.d.categories.items().map((c) => ({ v: c.id, l: c.name })) },
-      { key: 'unit', label: 'الوحدة', type: 'select', required: true, options: UNITS },
+      { key: 'unit', label: 'الوحدة', type: 'select', required: true, options: this.unitOptions() },
       { key: 'cost', label: 'سعر التكلفة', type: 'number', required: this.auth.can('costs.view'), min: 0, hide: () => !this.auth.can('costs.view') },
       { key: 'price', label: 'سعر البيع', type: 'number', required: true, min: 0, validate: (v) => (v['price'] < v['cost'] ? null : null) },
       { key: 'stock', label: isNew ? 'الرصيد الافتتاحي' : 'الرصيد الحالي', type: 'number', min: 0, readonly: !isNew, hint: isNew ? '' : 'للتعديل استخدم صفحة المخزون (جرد)' },
@@ -188,6 +189,14 @@ export class Products {
       { key: 'expiry', label: 'تاريخ انتهاء الصلاحية', type: 'date', hide: (v) => !v['trackExpiry'] },
       { key: 'batch', label: 'رقم الدفعة', hide: (v) => !v['trackExpiry'] },
     ];
+  });
+  /** الوحدات = القائمة الأساسية + أي وحدة مستخدمة فعلاً في المنتجات (عشان ما تبقاش فاضية في التعديل) */
+  protected unitOptions = computed(() => {
+    const used = new Set(this.d.products.items().map((p) => (p.unit || '').trim()).filter(Boolean));
+    const extra = [...used].filter((u) => !BASE_UNITS.includes(u)).map((u) => ({ v: u, l: u }));
+    const current = String(this.form()?.['unit'] ?? '').trim();
+    const cur = current && !BASE_UNITS.includes(current) && !used.has(current) ? [{ v: current, l: current }] : [];
+    return [...UNITS, ...extra, ...cur];
   });
   newProduct() { this.form.set({ unit: 'قطعة', stock: 0, cost: 0, price: 0, minStock: this.d.meta.get('defaultMinStock') ?? 5, active: true }); }
   async pickImage(e: Event) {

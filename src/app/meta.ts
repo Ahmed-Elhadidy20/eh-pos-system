@@ -67,7 +67,7 @@ export const ORG_KEY = 'storeName';
 export const SETTINGS_DEFAULTS = {
   storeName: 'سوبر ماركت النور',
   address: 'شارع الجيش، المنصورة',
-  phone: '01001234567',
+  phone: '01000412617',
   planBasicPrice: '299',
   planProPrice: '499',
   taxRate: 0,
