@@ -173,6 +173,8 @@ export class Audit {
     const isEmpty = (v: unknown) => v === 0 || v === '' || v === null || v === undefined || v === false;
     const keys = Object.keys(d).filter((k) => !isEmpty(d[k]));
     if (!keys.length) return e.entityId ? `رقم مرجعي: ${e.entityId}` : '—';
-    return keys.map((k) => (KEY_AR[k] ?? k) + ': ' + fmt(d[k])).join(' · ');
+    // كل حقل في عزل اتجاهي خاص بيه (RLI…PDI) عشان الترتيب يفضل منطقي من اليمين للشمال
+    const RLI = '\u2067', PDI = '\u2069';
+    return keys.map((k) => `${RLI}${KEY_AR[k] ?? k}: ${fmt(d[k])}${PDI}`).join(' · ');
   }
 }
