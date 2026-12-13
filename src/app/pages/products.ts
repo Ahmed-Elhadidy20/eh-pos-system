@@ -125,7 +125,7 @@ export class Products {
     const used = this.d.sales.items().some((s) => s.items.some((i) => i.productId === p.id));
     if (used) return this.ui.error('لا يمكن حذف صنف له حركة بيع مسجلة. أوقفه بدل حذفه.');
     if (!(await this.ui.confirm('حذف الصنف ' + p.name + ' نهائياً؟', 'حذف', true))) return;
-    try { await this.d.products.remove(p.id); this.ui.toast('تم حذف الصنف'); } catch (e) { this.ui.error(e); }
+    try { await this.d.products.remove(p.id, { product: p.name, price: p.price, stock: p.stock }); this.ui.toast('تم حذف الصنف'); } catch (e) { this.ui.error(e); }
   }
   protected d = inject(Data);
   protected auth = inject(Auth);
@@ -355,7 +355,7 @@ export class Products {
   }
   async delCat(c: Category) {
     if (this.d.products.items().some((p) => p.categoryId === c.id)) return this.ui.toast('القسم يحتوي منتجات. انقلها أولاً', 'err');
-    if (await this.ui.confirm(`حذف قسم ${c.name}؟`, 'حذف', true)) { await this.d.categories.remove(c.id); this.ui.toast('تم الحذف'); }
+    if (await this.ui.confirm(`حذف قسم ${c.name}؟`, 'حذف', true)) { await this.d.categories.remove(c.id, { category: c.name }); this.ui.toast('تم الحذف'); }
   }
   label(p: Product) {
     if (!p.barcode) return this.ui.toast('المنتج بلا باركود', 'err');

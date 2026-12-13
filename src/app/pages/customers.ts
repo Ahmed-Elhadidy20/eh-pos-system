@@ -48,7 +48,7 @@ export class Customers {
     const used = this.d.sales.items().some((s) => s.customerId === c.id);
     if (used) return this.ui.error('لا يمكن حذف عميل له فواتير مسجلة. الفواتير تبقى في السجل.');
     if (!(await this.ui.confirm('حذف العميل ' + c.name + '؟', 'حذف', true))) return;
-    try { await this.d.customers.remove(c.id); this.ui.toast('تم حذف العميل'); } catch (e) { this.ui.error(e); }
+    try { await this.d.customers.remove(c.id, { customer: c.name, phone: c.phone, balance: c.balance }); this.ui.toast('تم حذف العميل'); } catch (e) { this.ui.error(e); }
   }
   protected d = inject(Data);
   protected auth = inject(Auth);
