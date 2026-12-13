@@ -100,7 +100,7 @@ const UNITS = BASE_UNITS.map((u) => ({ v: u, l: u }));
     }
     @if (form(); as f) {
       <app-modal [title]="f['id'] ? 'تعديل منتج' : 'منتج جديد'" (closed)="form.set(null)">
-        <app-form [fields]="fields()" [value]="f" [busy]="busy()" (save)="saveProduct($event)" (cancel)="form.set(null)">
+        <app-form [fields]="fields()" [value]="fv()!" [busy]="busy()" (save)="saveProduct($event)" (cancel)="form.set(null)">
           <button class="btn" type="button" (click)="genCode()"><i class="ic ic-hash"></i> توليد باركود</button>
         </app-form>
         <div class="field" style="margin-top:10px">
@@ -197,6 +197,16 @@ export class Products {
     const current = String(this.form()?.['unit'] ?? '').trim();
     const cur = current && !BASE_UNITS.includes(current) && !used.has(current) ? [{ v: current, l: current }] : [];
     return [...UNITS, ...extra, ...cur];
+  });
+  /** قيم النموذج بمنزلتين عشريتين دايماً (سعر الجملة والتكلفة كانوا بيطلعوا أرقام طويلة) */
+  protected fv = computed(() => {
+    const f = this.form();
+    if (!f) return null;
+    const o: Record<string, any> = { ...f };
+    for (const k of ['price', 'cost', 'priceWholesale', 'stock', 'minStock']) {
+      if (typeof o[k] === 'number') o[k] = Math.round(o[k] * 100) / 100;
+    }
+    return o;
   });
   newProduct() { this.form.set({ unit: 'قطعة', stock: 0, cost: 0, price: 0, minStock: this.d.meta.get('defaultMinStock') ?? 5, active: true }); }
   async pickImage(e: Event) {
