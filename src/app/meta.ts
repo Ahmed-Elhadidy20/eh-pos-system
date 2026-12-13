@@ -46,7 +46,7 @@ export const ROLE_LABELS: Record<string, string> = Object.fromEntries(Object.ent
 
 export const NAV: { path: string; label: string; ico: string; perm?: string }[] = [
   { path: '/home', label: 'الرئيسية', ico: '🏠' },
-  { path: '/cashier', label: 'الكاشير', ico: '🛒', perm: 'sales.create' },
+  { path: '/cashier', label: 'الكاشير', ico: '🛒', perm: 'sales.view' },
   { path: '/sales', label: 'سجل المبيعات', ico: '🧾', perm: 'sales.view' },
   { path: '/products', label: 'المنتجات والأقسام', ico: '🏷️', perm: 'products.view' },
   { path: '/stock', label: 'المخزون', ico: '📦', perm: 'stock.view' },
