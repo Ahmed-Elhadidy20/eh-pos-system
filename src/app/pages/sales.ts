@@ -145,10 +145,10 @@ export class Sales {
   async approve(v: Record<string, any>) {
     this.busy.set(true);
     try {
-      const name = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
-      this.approvedBy.set(name);
+      const who = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
+      this.approvedBy.set(who.name);
       this.approveOpen.set(false);
-      this.ui.toast('تمت الموافقة بواسطة ' + name);
+      this.ui.toast('تمت الموافقة بواسطة ' + who.name);
       await this.doReturn();
     } catch (e) { this.ui.error(e); }
     this.busy.set(false);

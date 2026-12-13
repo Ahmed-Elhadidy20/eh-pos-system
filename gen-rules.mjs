@@ -69,6 +69,31 @@ for (const s of cfg.systems) {
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDoc${F}(d) { return d.keys().hasAny(['storeId']) ? member${F}(d.storeId) : (isOwner() || hasStore${F}()); }
 
+    // حد الخصم على السيرفر: الخصم فوق حد المتجر ما بيعديش إلا باعتماد مدير نشط في نفس المتجر.
+    // الحد بيتقرأ من ${p}_meta/settings (maxDiscountPercent، افتراضي 10)، والاعتماد لازم يكون uid.
+    function discountLimit${F}() {
+      return exists(/databases/$(database)/documents/${p}_meta/settings)
+        && get(/databases/$(database)/documents/${p}_meta/settings).data.keys().hasAny(['maxDiscountPercent'])
+        && get(/databases/$(database)/documents/${p}_meta/settings).data.maxDiscountPercent is number
+        && get(/databases/$(database)/documents/${p}_meta/settings).data.maxDiscountPercent >= 0
+        ? get(/databases/$(database)/documents/${p}_meta/settings).data.maxDiscountPercent : 10;
+    }
+    function approverOk${F}(sid, uid) {
+      return uid is string && uid.size() > 0
+        && exists(/databases/$(database)/documents/${p}_users/$(uid))
+        && get(/databases/$(database)/documents/${p}_users/$(uid)).data.active == true
+        && get(/databases/$(database)/documents/${p}_users/$(uid)).data.role in ['admin', 'manager']
+        && get(/databases/$(database)/documents/${p}_users/$(uid)).data.storeId == sid;
+    }
+    function discountOk${F}(d) {
+      let disc = d.get('discount', 0);
+      let sub = d.get('subtotal', 0);
+      return disc is number && sub is number && disc >= 0 && (
+        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimit${F}())
+        || ('approvedByUid' in d && approverOk${F}(d.get('storeId', ''), d.approvedByUid))
+      );
+    }
+
     match /${p}_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || can${F}('users.view');
       // The owner signs in for the first time and creates their own admin profile.
@@ -174,7 +199,7 @@ for (const s of cfg.systems) {
     const lines = [`      allow read: if can${F}(${q(r.view)})${docOk};`];
     if (r.money) {
       const create = r.create && r.create !== 'none'
-        ? `      allow create: if can${F}(${q(r.create)})${newOk}${r.money.createLocked ? ` && lockCreate_${p}_${c}(id)` : ` && request.resource.data.${r.money.field} == 0`};`
+        ? `      allow create: if can${F}(${q(r.create)})${newOk}${r.money.createLocked ? ` && lockCreate_${p}_${c}(id)` : ` && request.resource.data.${r.money.field} == 0`}${r.createGuard ? ` && ${r.createGuard}` : ''};`
         : '      allow create: if false;';
       lines.push(create);
       const upd = [];
@@ -184,7 +209,7 @@ for (const s of cfg.systems) {
       lines.push(upd.length ? `      allow update: if (${upd.join('\n        || ')})${scoped ? ` && canDoc${F}(resource.data) && canDoc${F}(request.resource.data)` : ''};` : '      allow update: if false;');
     } else {
     lines.push(r.create && r.create !== 'none'
-      ? `      allow create: if (${perms(F, r.create)})${newOk};`
+      ? `      allow create: if (${perms(F, r.create)})${newOk}${r.createGuard ? ` && ${r.createGuard}` : ''};`
       : '      allow create: if false;');
     const upd = [];
     if (r.update && r.update !== 'none') upd.push(`can${F}(${q(r.update)})`);

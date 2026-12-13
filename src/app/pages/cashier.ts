@@ -239,6 +239,9 @@ export class Cashier {
   protected discount = signal(0);
   protected discKind = signal<'amount' | 'percent'>('amount');
   protected approvedBy = signal('');
+  /** اعتماد المدير: uid (اللي القواعد بتتحقق منه) + وقت الموافقة. */
+  protected approvedByUid = signal('');
+  protected approvedAt = signal('');
   protected approveOpen = signal(false);
   /** الإجراء المستني للموافقة: خصم، حذف صنف، مسح الفاتورة… */
   protected pending = signal<null | (() => void)>(null);
@@ -469,7 +472,7 @@ export class Cashier {
     if (!this.auth.can('discounts.override')) return this.askApproval('مسح الفاتورة الحالية بالكامل.', () => this.reset());
     if (await this.ui.confirm('مسح الفاتورة الحالية؟', 'مسح', true)) this.reset();
   }
-  private reset() { this.lines.set([]); this.discount.set(0); this.discKind.set('amount'); this.approvedBy.set(''); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
+  private reset() { this.lines.set([]); this.discount.set(0); this.discKind.set('amount'); this.approvedBy.set(''); this.approvedByUid.set(''); this.approvedAt.set(''); this.custId.set(''); this.cq.set(''); if (this.creditNameEl()) this.creditNameEl()!.nativeElement.value = ''; this.cOpen.set(false); this.pv.update((x) => x + 1); this.scan()?.nativeElement.focus(); }
 
   hold() {
     const h: Held = { id: Date.now(), at: new Date().toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }), lines: this.lines(), discount: this.discount(), customerId: this.custId() };
@@ -493,10 +496,12 @@ export class Cashier {
   async approve(v: Record<string, any>) {
     this.busy.set(true);
     try {
-      const name = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
-      this.approvedBy.set(name);
+      const who = await this.auth.approveManager(String(v['user'] ?? ''), String(v['pass'] ?? ''));
+      this.approvedBy.set(who.name);
+      this.approvedByUid.set(who.uid);
+      this.approvedAt.set(new Date().toISOString());
       this.approveOpen.set(false);
-      this.ui.toast('تمت الموافقة بواسطة ' + name);
+      this.ui.toast('تمت الموافقة بواسطة ' + who.name);
       const act = this.pending();
       this.pending.set(null);
       if (act) act(); else this.pay();
@@ -538,7 +543,7 @@ export class Cashier {
           }
         }
       }
-      const r = await this.d.completeSale({ items, discount: this.effDiscount(), discountKind: this.discKind(), discountInput: this.discount(), discountApprovedBy: this.approvedBy(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
+      const r = await this.d.completeSale({ items, discount: this.effDiscount(), discountKind: this.discKind(), discountInput: this.discount(), discountApprovedBy: this.approvedBy(), approvedByUid: this.approvedByUid(), approvedAt: this.approvedAt(), tax: this.tax(), cash: this.p.cash, card: this.p.card, wallet: this.p.wallet, credit: this.p.credit, change: this.change(), customer: cust });
       this.paying.set(false);
       this.ui.toast(`تم إصدار الفاتورة #${num(r.no)}`);
       if (this.autoPrint()) {

@@ -18,6 +18,7 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, 'possys_products/p1'), { name: 'خبز', storeId: 'main', price: 10, stock: 5, active: true });
   await setDoc(doc(db, 'possys_products/legacy'), { name: 'قديم', price: 1, stock: 1, active: true });
   await setDoc(doc(db, 'possys_sales/s0'), { storeId: 'main', total: 5, date: '2026-12-12' });
+  await setDoc(doc(db, 'possys_meta/settings'), { storeName: 'Main', maxDiscountPercent: 10, storeId: 'main' });
 });
 
 const admin = env.authenticatedContext('admin1', { email: 'elhaddidiahmed@gmail.com' }).firestore();
@@ -37,6 +38,11 @@ await t('كاشير عضو يقرا منتج متجره', true, () => getDoc(doc
 await t('حساب من برّه يقرا منتج', false, () => getDoc(doc(outsider, 'possys_products/p1')));
 await t('أدمن متجر تاني يقرا منتج مش متجره', false, () => getDoc(doc(other, 'possys_products/p1')));
 await t('كاشير يعمل بيعة في متجره', true, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', total: 7, date: '2026-12-12', cashierId: 'cash1' }));
+await t('خصم 30% من غير اعتماد مدير', false, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', subtotal: 100, discount: 30, total: 70, date: '2026-12-13', cashierId: 'cash1' }));
+await t('خصم 30% باعتماد مدير نشط', true, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', subtotal: 100, discount: 30, total: 70, date: '2026-12-13', cashierId: 'cash1', approvedByUid: 'admin1', approvedAt: new Date().toISOString() }));
+await t('خصم 30% باعتماد كاشير (مش مدير)', false, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', subtotal: 100, discount: 30, total: 70, date: '2026-12-13', cashierId: 'cash1', approvedByUid: 'cash1', approvedAt: new Date().toISOString() }));
+await t('خصم 30% باعتماد مدير متجر تاني', false, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', subtotal: 100, discount: 30, total: 70, date: '2026-12-13', cashierId: 'cash1', approvedByUid: 'other1', approvedAt: new Date().toISOString() }));
+await t('خصم 5% بدون اعتماد', true, () => addDoc(collection(cash, 'possys_sales'), { storeId: 'main', subtotal: 100, discount: 5, total: 95, date: '2026-12-13', cashierId: 'cash1' }));
 await t('كاشير يعمل بيعة من غير متجر', false, () => addDoc(collection(cash, 'possys_sales'), { total: 7, date: '2026-12-12' }));
 await t('حساب برّه يكتب منتج', false, () => setDoc(doc(outsider, 'possys_products/hack'), { name: 'hack', storeId: 'main', price: 1 }));
 await t('أدمن يختم سجل قديم بالمتجر (ترحيل)', true, () => updateDoc(doc(admin, 'possys_products/legacy'), { storeId: 'main' }));

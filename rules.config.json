@@ -151,7 +151,8 @@
               ]
             }
           ],
-          "restoreable": true
+          "restoreable": true,
+          "createGuard": "discountOkP(request.resource.data)"
         },
         "returns": {
           "view": "sales.view",

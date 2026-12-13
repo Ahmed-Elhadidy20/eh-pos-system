@@ -124,7 +124,7 @@ export class Data {
   async completeSale(d: {
     items: SaleItem[]; discount: number; tax: number; cash: number; card: number; wallet?: number; credit: number; change: number;
     customer?: Customer;
-    discountKind?: 'amount' | 'percent'; discountInput?: number; discountApprovedBy?: string;
+    discountKind?: 'amount' | 'percent'; discountInput?: number; discountApprovedBy?: string; approvedByUid?: string; approvedAt?: string;
   }) {
     const shift = this.myShift();
     if (!shift) throw new Error('افتح وردية أولاً');
@@ -156,7 +156,7 @@ export class Data {
         no: n, ...st, shiftId: shift.id, cashierId: m.id, cashierName: m.name,
         customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
         items: d.items, subtotal, discount: d.discount, tax: d.tax, total,
-        discountKind: d.discountKind ?? 'amount', discountInput: d.discountInput ?? d.discount, discountApprovedBy: d.discountApprovedBy ?? '',
+        discountKind: d.discountKind ?? 'amount', discountInput: d.discountInput ?? d.discount, discountApprovedBy: d.discountApprovedBy ?? '', approvedByUid: d.approvedByUid ?? '', approvedAt: d.approvedAt ?? '',
         cash: round2(d.cash - d.change), card: d.card, wallet: round2(d.wallet ?? 0), credit: d.credit, change: d.change,
         returned: {}, returnedTotal: 0, createdAt: st.at, createdBy: m.id,
       });
@@ -173,6 +173,7 @@ export class Data {
       discountKind: d.discountKind ?? 'amount',
       discountInput: d.discountInput ?? d.discount,
       discountApprovedBy: d.discountApprovedBy || undefined,
+      approvedByUid: d.approvedByUid || undefined,
       customer: d.customer?.name || undefined,
       cash: d.cash, card: d.card, wallet: d.wallet ?? 0, credit: d.credit,
     });

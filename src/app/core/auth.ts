@@ -182,7 +182,7 @@ export class Auth {
    * موافقة مدير على عملية (زي خصم أكبر من الحد): بنتحقق من بياناته على نسخة Auth منفصلة
    * عشان جلسة الكاشير تفضل زي ما هي، وبنرجع اسمه لو دوره مدير أو مدير فرع ونشط.
    */
-  async approveManager(user: string, password: string): Promise<string> {
+  async approveManager(user: string, password: string): Promise<{ uid: string; name: string }> {
     const u = user.trim();
     if (!u || !password) throw new Error('ادخل اسم المستخدم وكلمة المرور');
     const email = u.includes('@') ? u : `${u.toLowerCase()}@${USER_DOMAIN}`;
@@ -195,7 +195,8 @@ export class Auth {
       const prof = snap.data() as { name?: string; role?: string; active?: boolean };
       if (!prof.active) throw new Error('هذا الحساب موقوف');
       if (prof.role !== 'admin' && prof.role !== 'manager') throw new Error('الموافقة لازم تكون من مدير أو مدير فرع');
-      return prof.name || u;
+      // بيرجع uid كمان: القواعد بتتحقق من الـuid نفسه (مستخدم نشط ودوره مدير في نفس المتجر)
+      return { uid: cred.user.uid, name: prof.name || u };
     } catch (e) {
       const code = (e as { code?: string })?.code ?? '';
       if (code) throw new Error(authMessage(e));

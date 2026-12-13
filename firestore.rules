@@ -51,6 +51,31 @@ service cloud.firestore {
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDocP(d) { return d.keys().hasAny(['storeId']) ? memberP(d.storeId) : (isOwner() || hasStoreP()); }
 
+    // حد الخصم على السيرفر: الخصم فوق حد المتجر ما بيعديش إلا باعتماد مدير نشط في نفس المتجر.
+    // الحد بيتقرأ من possys_meta/settings (maxDiscountPercent، افتراضي 10)، والاعتماد لازم يكون uid.
+    function discountLimitP() {
+      return exists(/databases/$(database)/documents/possys_meta/settings)
+        && get(/databases/$(database)/documents/possys_meta/settings).data.keys().hasAny(['maxDiscountPercent'])
+        && get(/databases/$(database)/documents/possys_meta/settings).data.maxDiscountPercent is number
+        && get(/databases/$(database)/documents/possys_meta/settings).data.maxDiscountPercent >= 0
+        ? get(/databases/$(database)/documents/possys_meta/settings).data.maxDiscountPercent : 10;
+    }
+    function approverOkP(sid, uid) {
+      return uid is string && uid.size() > 0
+        && exists(/databases/$(database)/documents/possys_users/$(uid))
+        && get(/databases/$(database)/documents/possys_users/$(uid)).data.active == true
+        && get(/databases/$(database)/documents/possys_users/$(uid)).data.role in ['admin', 'manager']
+        && get(/databases/$(database)/documents/possys_users/$(uid)).data.storeId == sid;
+    }
+    function discountOkP(d) {
+      let disc = d.get('discount', 0);
+      let sub = d.get('subtotal', 0);
+      return disc is number && sub is number && disc >= 0 && (
+        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimitP())
+        || ('approvedByUid' in d && approverOkP(d.get('storeId', ''), d.approvedByUid))
+      );
+    }
+
     match /possys_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || canP('users.view');
       // The owner signs in for the first time and creates their own admin profile.
@@ -225,7 +250,7 @@ service cloud.firestore {
     }
     match /possys_sales/{id} {
       allow read: if canP('sales.view') && canDocP(resource.data);
-      allow create: if (canP('sales.create')) && request.resource.data.keys().hasAny(['storeId']) && memberP(request.resource.data.storeId);
+      allow create: if (canP('sales.create')) && request.resource.data.keys().hasAny(['storeId']) && memberP(request.resource.data.storeId) && discountOkP(request.resource.data);
       allow update: if ((canP('returns.create') && changed(['returned','returnedTotal','updatedAt'])) || restoreOpenP()) && canDocP(resource.data) && canDocP(request.resource.data);
       allow delete: if (resource.data.demo == true && canP('settings.edit')) && canDocP(resource.data);
     }
@@ -317,6 +342,31 @@ service cloud.firestore {
     }
     // مستند قديم من غير storeId (قبل الترحيل): مالك النظام أو حساب ليه متجر — والباقي 403.
     function canDocC(d) { return d.keys().hasAny(['storeId']) ? memberC(d.storeId) : (isOwner() || hasStoreC()); }
+
+    // حد الخصم على السيرفر: الخصم فوق حد المتجر ما بيعديش إلا باعتماد مدير نشط في نفس المتجر.
+    // الحد بيتقرأ من clinicsys_meta/settings (maxDiscountPercent، افتراضي 10)، والاعتماد لازم يكون uid.
+    function discountLimitC() {
+      return exists(/databases/$(database)/documents/clinicsys_meta/settings)
+        && get(/databases/$(database)/documents/clinicsys_meta/settings).data.keys().hasAny(['maxDiscountPercent'])
+        && get(/databases/$(database)/documents/clinicsys_meta/settings).data.maxDiscountPercent is number
+        && get(/databases/$(database)/documents/clinicsys_meta/settings).data.maxDiscountPercent >= 0
+        ? get(/databases/$(database)/documents/clinicsys_meta/settings).data.maxDiscountPercent : 10;
+    }
+    function approverOkC(sid, uid) {
+      return uid is string && uid.size() > 0
+        && exists(/databases/$(database)/documents/clinicsys_users/$(uid))
+        && get(/databases/$(database)/documents/clinicsys_users/$(uid)).data.active == true
+        && get(/databases/$(database)/documents/clinicsys_users/$(uid)).data.role in ['admin', 'manager']
+        && get(/databases/$(database)/documents/clinicsys_users/$(uid)).data.storeId == sid;
+    }
+    function discountOkC(d) {
+      let disc = d.get('discount', 0);
+      let sub = d.get('subtotal', 0);
+      return disc is number && sub is number && disc >= 0 && (
+        (sub <= 0 ? disc == 0 : (disc * 100.0 / sub) <= discountLimitC())
+        || ('approvedByUid' in d && approverOkC(d.get('storeId', ''), d.approvedByUid))
+      );
+    }
 
     match /clinicsys_users/{uid} {
       allow read: if (request.auth != null && request.auth.uid == uid) || canC('users.view');

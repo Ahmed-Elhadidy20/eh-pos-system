@@ -124,6 +124,8 @@ export class Settings {
     { key: 'address', label: 'العنوان' },
     { key: 'taxRate', label: 'نسبة الضريبة ٪ (0 = بدون)', type: 'number', min: 0, max: 100, required: true },
     { key: 'defaultMinStock', label: 'حد تنبيه المخزون الافتراضي', type: 'number', min: 0, required: true },
+    { key: 'maxDiscountPercent', label: 'حد الخصم بدون اعتماد مدير ٪', type: 'number', min: 0, max: 100, full: true,
+      hint: 'أي خصم أكبر من النسبة دي بيحتاج اعتماد مدير. الخادم (قواعد Firestore) بيرفض أي فاتورة فوق الحد من غير اعتماد مدير نشط في نفس المتجر — يعني الحماية مش في الشاشة بس.' },
     { key: 'receiptFooter', label: 'نص أسفل الإيصال', full: true },
     { key: 'allowNegativeStock', label: 'السماح بالبيع مع رصيد صفر أو سالب', type: 'checkbox', full: true },
     { key: 'printAgentUrl', label: 'عنوان وكيل الطباعة الحرارية (على جهاز الكاشير)', full: true },

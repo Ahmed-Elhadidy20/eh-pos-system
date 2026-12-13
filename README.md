@@ -89,6 +89,8 @@ In `firestore.rules`, reads and writes check the permission string for that acti
 
 ## Notes and limits
 
+- **Returns and tax:** a return refunds the item value after the invoice discount, calculated in proportion to the original subtotal. Tax is not included in the refund amount. If you sell with tax and refund often, tell us and we will change the calculation.
+
 - All data in the demo is fictional sample data.
 - Barcode input is keyboard-type only (a USB/Bluetooth scanner that types into the search field); there is no camera scanning and no cash-drawer or printer driver integration.
 - Receipt numbers come from a Firestore transaction, so they need a network connection.
