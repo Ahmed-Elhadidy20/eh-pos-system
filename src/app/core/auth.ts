@@ -6,6 +6,7 @@ import {
 import { doc, getDoc, onSnapshot, setDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import { db, fbAuth, secondaryAuth } from './firebase';
 import { Coll, audit, currentStore, whoami } from './store';
+import { addStoreMember } from './isolation';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
 
 export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
@@ -171,7 +172,10 @@ export class Auth {
       await setDoc(doc(db, `${PREFIX}_users`, cred.user.uid), {
         name: v.name, email, username: uname || null, role: v.role, active: true, phone: v.phone ?? '',
         createdAt: new Date().toISOString(),
+        ...(currentStore.id ? { storeId: currentStore.id } : {}),
       });
+      // عضو في المتجر: من غير كده القواعد بترفض أي كتابة ليه
+      await addStoreMember(cred.user.uid, v.role);
     } finally { await signOut(sa); }
   }
   /**

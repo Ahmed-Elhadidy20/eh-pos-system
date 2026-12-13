@@ -65,7 +65,8 @@ export class Coll<T extends Base> {
     if (this.unsub) return;
     if (this.perm && !Coll.can(this.perm)) { this.loaded.set(true); return; }
     // عزل المتجر: الفلترة بتتفعّل بعد ما كل السجلات تتختم بالمتجر (بعد الترحيل ونشر القواعد).
-    const scoped = ISOLATION_ON && currentStore.id ? [where('storeId', '==', currentStore.id)] : [];
+    // سجل التغييرات مستقل: مستنداته القديمة مالهاش متجر (إضافة فقط) فما ينفعش تتفلتر.
+    const scoped = ISOLATION_ON && currentStore.id && !this.name.endsWith('_audit') ? [where('storeId', '==', currentStore.id)] : [];
     let q = query(collection(db, this.name), ...scoped);
     if (this.since) {
       const d = new Date(); d.setDate(d.getDate() - this.since.days);
