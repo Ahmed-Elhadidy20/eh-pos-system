@@ -77,6 +77,13 @@ export class LoginPage {
     catch (e) { this.msg.set(authMessage(e)); this.isErr.set(true); }
     this.busy.set(false);
   }
+  /** لينك ?demo=1 من كارت المشروع: بيدخل بحساب العرض لوحده من غير كتابة، ويشيل الباراميتر من اللينك. */
+  constructor() {
+    if (new URLSearchParams(location.search).get('demo') === '1') {
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch { /* تجاهل */ }
+      void this.demoLogin();
+    }
+  }
   /** دخول سريع بحساب الزائر (ديمو) — حساب عرض بصلاحيات محدودة ومفيهوش أي بيانات حساسة. */
   async demoLogin() {
     this.busy.set(true); this.msg.set('');
