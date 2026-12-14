@@ -48,8 +48,18 @@ function readStored<T>(key: string, def: T): T {
 }
 function writeStored(key: string, v: unknown) { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* التخزين ممتلئ أو مقفول */ } }
 
-export const cfgSignal = signal<DevBackupCfg>(readStored(CFG_KEY, DEV_BACKUP_DEFAULTS));
-export const stateSignal = signal<DevBackupState>(readStored(ST_KEY, EMPTY_STATE));
+/** الإشارات محفوظة على globalThis عشان الإعدادات والشل بيستخدموا نفس النسخة حتى لو الموديول اتحمّل في أكتر من chunk. */
+const G = globalThis as unknown as {
+  __devBackupCfg?: ReturnType<typeof signal<DevBackupCfg>>;
+  __devBackupState?: ReturnType<typeof signal<DevBackupState>>;
+  __devBackupTimer?: ReturnType<typeof setInterval>;
+  __devBackupKick?: ReturnType<typeof setTimeout>;
+};
+export const cfgSignal = (G.__devBackupCfg ??= signal<DevBackupCfg>(readStored(CFG_KEY, DEV_BACKUP_DEFAULTS)));
+export const stateSignal = (G.__devBackupState ??= signal<DevBackupState>(readStored(ST_KEY, EMPTY_STATE)));
+
+/** بيعيد قراءة الحالة من التخزين (مثلاً بعد نسخة نفّذها الشل أو تاب تاني). */
+export function refreshState() { stateSignal.set(loadState()); }
 
 export function loadCfg(): DevBackupCfg { return readStored(CFG_KEY, DEV_BACKUP_DEFAULTS); }
 export function saveCfg(c: DevBackupCfg) { writeStored(CFG_KEY, c); cfgSignal.set(c); }
@@ -237,20 +247,20 @@ export function daysSinceLast(st = loadState()): number | null {
   return (Date.now() - new Date(st.lastAt).getTime()) / 86400000;
 }
 
-let timer: ReturnType<typeof setInterval> | undefined;
-let kick: ReturnType<typeof setTimeout> | undefined;
-
 /** بيتنادى بعد الدخول: بيفحص كل دقيقة، ولو الموعد جه بينفّذ نسخة. */
 export function startDeviceBackupTimer(src: () => Promise<BackupSource>) {
-  if (timer) return;
-  const tick = () => { if (!dueNow()) return; void runDeviceBackup(src).catch(() => undefined); };
-  timer = setInterval(tick, 60000);
-  kick = setTimeout(tick, 8000);
+  if (G.__devBackupTimer) return;
+  const tick = () => {
+    if (!dueNow()) return;
+    void runDeviceBackup(src).then(() => refreshState()).catch(() => undefined);
+  };
+  G.__devBackupTimer = setInterval(tick, 60000);
+  G.__devBackupKick = setTimeout(tick, 8000);
 }
 
 export function stopDeviceBackupTimer() {
-  if (timer) clearInterval(timer);
-  if (kick) clearTimeout(kick);
-  timer = undefined;
-  kick = undefined;
+  if (G.__devBackupTimer) clearInterval(G.__devBackupTimer);
+  if (G.__devBackupKick) clearTimeout(G.__devBackupKick);
+  G.__devBackupTimer = undefined;
+  G.__devBackupKick = undefined;
 }
