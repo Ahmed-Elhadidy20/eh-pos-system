@@ -6,6 +6,8 @@ import { printThermal } from '../receipt';
 import { Auth } from '../core/auth';
 import { AppForm, Ui, type Field } from '../core/ui';
 import { shrinkImage } from '../core/img';
+import { backupFileName, cfgSignal, daysSinceLast, downloadCopy, folderPermission, forgetFolder, listCopies, loadCfg, pickFolder, runDeviceBackup, saveCfg, stateSignal, supportsFolder, type BackupSource, type LocalCopy } from '../core/device-backup';
+
 import { backupAll, backupCounts, closeRestoreWindow, downloadText, openRestoreWindow, RESTORE_WINDOW_MINUTES, restoreAll, stampName, type BackupFile } from '../core/export';
 import { audit, whoami } from '../core/store';
 import { setupStore } from '../core/isolation';
@@ -36,6 +38,56 @@ import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type 
         @if (logo()) { <button class="btn danger" (click)="removeLogo()">إزالة الشعار</button> }
       </div>
     </div>
+    <div class="card" style="max-width:720px;margin-top:16px">
+      <h3><i class="ic ic-download"></i> نسخة تلقائية على جهازك</h3>
+      <p class="muted small">
+        نسخة إضافية على الجهاز نفسه: في فولدر التنزيلات، أو في فولدر/هارد خارجي تختاره مرة واحدة والنظام يكتب عليه لوحده.
+        البيانات الأصلية بتفضل في السحابة زي ما هي.
+      </p>
+      <label class="row" style="gap:8px;align-items:center;margin-bottom:10px">
+        <input type="checkbox" [checked]="devCfg().enabled" (change)="devEnable($event)" />
+        <span><b>تشغيل النسخ التلقائي على الجهاز</b></span>
+      </label>
+      <div class="row" style="gap:14px;flex-wrap:wrap;margin-bottom:10px">
+        <label class="row" style="gap:6px;align-items:center"><input type="radio" name="devmode" [checked]="devCfg().mode === 'downloads'" (change)="devMode('downloads')" /><span>فولدر التنزيلات</span></label>
+        <label class="row" style="gap:6px;align-items:center"><input type="radio" name="devmode" [checked]="devCfg().mode === 'folder'" (change)="devMode('folder')" /><span>فولدر/هارد أختاره</span></label>
+        <button class="btn sm" (click)="chooseFolder()">اختيار فولدر</button>
+        @if (devCfg().mode === 'folder' && devState().folderName) { <button class="btn sm danger" (click)="forgetDevFolder()">إلغاء الفولدر</button> }
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="chip">الفولدر: {{ devState().folderName || 'مافيش' }}</span>
+        <span class="chip">{{ devPermLabel() }}</span>
+        @if (!devFolderSupported) { <span class="chip">المتصفح ده مش بيدعم الفولدر</span> }
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+        <span>كل</span>
+        <input class="input" type="number" min="1" max="30" style="max-width:90px" [value]="devCfg().every" (change)="devEvery($event)" />
+        <select class="select" style="max-width:130px" [value]="devCfg().unit" (change)="devUnit($event)">
+          <option value="hours">ساعة</option>
+          <option value="days">يوم</option>
+        </select>
+        <span>· نحتفظ بآخر</span>
+        <input class="input" type="number" min="1" max="60" style="max-width:90px" [value]="devCfg().keep" (change)="devKeep($event)" />
+        <span>نسخة</span>
+      </div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button class="btn" [disabled]="devBusy()" (click)="backupDeviceNow()">{{ devBusy() ? 'جارٍ…' : 'نسخة على الجهاز الآن' }}</button>
+        @if (devCopies().length) { <button class="btn sm" (click)="downloadLocalDevCopy()">تنزيل أحدث نسخة محلية</button> }
+      </div>
+      @if (devLastLabel()) {
+        <div class="hint-box small">
+          آخر نسخة على الجهاز: {{ devLastLabel() }} — {{ devState().lastFile }} ({{ devSize() }}) — {{ devState().lastWhere === 'folder' ? 'على الفولدر' : 'في التنزيلات' }}
+        </div>
+      } @else {
+        <div class="warn-box small">مافيش نسخة على الجهاز لسه — شغّل النسخ التلقائي أو اضغط «نسخة على الجهاز الآن».</div>
+      }
+      @if (devStale()) { <div class="warn-box small" style="margin-top:8px">آخر نسخة على الجهاز بقالها {{ devDays() }} يوم — خُد نسخة النهاردة.</div> }
+      @if (devState().failReason) { <div class="warn-box small" style="margin-top:8px">آخر محاولة: {{ devState().failReason }} — النسخة اتنزلت في التنزيلات وفضلت محفوظة في المخزن المحلي، مفيش نسخة ضاعت.</div> }
+      <p class="muted small" style="margin-top:10px">
+        النسخ القديمة بتتشال تلقائي من الفولدر فوق العدد اللي تحدده. فولدر التنزيلات المتصفح مش بيسمح للنظام يمسح منه ملفات، فبتنزل كل مرة من غير مسح.
+      </p>
+    </div>
+
     <div class="card" style="max-width:720px;margin-top:16px">
       <h3><i class="ic ic-download"></i> نسخ احتياطي واسترجاع</h3>
       <p class="muted small">
@@ -85,7 +137,7 @@ export class Settings {
   protected autoAt = signal(lastAutoBackupAt() ? new Date(lastAutoBackupAt()).toLocaleString('ar-EG') : '');
   protected snaps = signal<SnapshotMeta[]>([]);
   protected autoBusy = signal(false);
-  constructor() { void this.refreshSnaps(); }
+  constructor() { void this.refreshSnaps(); void this.refreshDev(); }
   private async refreshSnaps() { try { this.snaps.set(await listSnapshots()); } catch { this.snaps.set([]); } }
   async backupNow() {
     this.autoBusy.set(true);
@@ -117,6 +169,59 @@ export class Settings {
     (e.target as HTMLInputElement).value = '';
   }
   async removeLogo() { await this.meta.save({ logo: '' }); this.ui.toast('تم إزالة الشعار'); }
+
+  // ── النسخ التلقائي على جهاز العميل ──
+  protected devCfg = cfgSignal;
+  protected devState = stateSignal;
+  protected devPerm = signal<'granted' | 'prompt' | 'denied' | 'none'>('none');
+  protected devBusy = signal(false);
+  protected devCopies = signal<LocalCopy[]>([]);
+  protected devFolderSupported = supportsFolder();
+  protected devLastLabel = computed(() => { const s = this.devState(); return s.lastAt ? new Date(s.lastAt).toLocaleString('ar-EG') : ''; });
+  protected devDays = computed(() => { const d = daysSinceLast(this.devState()); return d === null ? null : Math.floor(d); });
+  protected devStale = computed(() => { const d = this.devDays(); return d !== null && d >= 7; });
+  protected devPermLabel = computed(() => { const p = this.devPerm(); return p === 'granted' ? 'الإذن شغال' : p === 'prompt' ? 'محتاج إذن جديد' : p === 'denied' ? 'الإذن مرفوض' : 'مافيش فولدر متسجل'; });
+  protected devSize = computed(() => { const b = this.devState().lastBytes; return b ? Math.max(1, Math.round(b / 1024)) + ' ك.ب' : ''; });
+  private async refreshDev() {
+    try { this.devPerm.set(await folderPermission()); } catch { this.devPerm.set('none'); }
+    this.devCopies.set(await listCopies());
+  }
+  private async devSrc(): Promise<BackupSource> {
+    const f = await backupAll();
+    return { json: JSON.stringify(f), rows: Object.values(f.collections).reduce((n, c) => n + c.length, 0) };
+  }
+  protected devEnable(e: Event) { const c = loadCfg(); c.enabled = (e.target as HTMLInputElement).checked; saveCfg(c); }
+  protected devMode(m: 'downloads' | 'folder') { const c = loadCfg(); c.mode = m; saveCfg(c); }
+  protected devEvery(e: Event) { const c = loadCfg(); c.every = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); saveCfg(c); }
+  protected devUnit(e: Event) { const c = loadCfg(); c.unit = ((e.target as HTMLSelectElement).value === 'hours' ? 'hours' : 'days'); saveCfg(c); }
+  protected devKeep(e: Event) { const c = loadCfg(); c.keep = Math.max(1, Number((e.target as HTMLInputElement).value) || 7); saveCfg(c); }
+  async chooseFolder() {
+    try { const n = await pickFolder(); await this.refreshDev(); this.ui.toast(`تم اختيار الفولدر: ${n}`); }
+    catch (e) { this.ui.error(e); }
+  }
+  async forgetDevFolder() {
+    await forgetFolder();
+    const c = loadCfg(); c.mode = 'downloads'; saveCfg(c);
+    await this.refreshDev();
+    this.ui.toast('تم إلغاء الفولدر — النسخ هتنزل في التنزيلات');
+  }
+  async backupDeviceNow() {
+    this.devBusy.set(true);
+    try {
+      const r = await runDeviceBackup(() => this.devSrc(), true);
+      await this.refreshDev();
+      if (r && r.where === 'folder') this.ui.toast(`تم حفظ النسخة على الفولدر: ${r.file}`);
+      else if (r?.error) this.ui.error(`${r.error} (${r.file})`);
+      else this.ui.toast(`تم تنزيل النسخة: ${r?.file ?? ''}`);
+    } catch (e) { this.ui.error(e); }
+    this.devBusy.set(false);
+  }
+  async downloadLocalDevCopy() {
+    const c = this.devCopies()[0];
+    if (!c) return this.ui.toast('مافيش نسخة محلية', 'err');
+    if (await downloadCopy(c.key)) this.ui.toast('تم تنزيل النسخة');
+    else this.ui.error('تعذر تنزيل النسخة المحلية');
+  }
 
   protected fields: Field[] = [
     { key: 'storeName', label: 'اسم المتجر (يظهر في الإيصال)', required: true, full: true },
