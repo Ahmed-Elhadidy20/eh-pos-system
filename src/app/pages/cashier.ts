@@ -137,10 +137,17 @@ const normName = (v?: string | null) => (v ?? '').toString().trim().toLowerCase(
           @if (canCredit()) {
             <div class="field"><label>آجل (على حساب العميل)</label><input class="input" type="number" min="0" [value]="p.credit" (input)="setP('credit', $any($event.target).value)" /></div>
             <div class="field"><label>العميل</label>
-              <select class="select" (change)="custId.set($any($event.target).value)">
-                <option value="">بدون عميل</option>
-                @for (c of d.customers.items(); track c.id) { <option [value]="c.id" [selected]="custId() === c.id">{{ c.name }}</option> }
-              </select></div>
+              <div class="picker">
+                <input class="input" [value]="custName()" (input)="custSearch($any($event.target).value)"
+                       placeholder="اكتب اسم العميل أو رقمه…" autocomplete="off" />
+                @if (custOpen()) {
+                  <div class="pick-list">
+                    <button type="button" class="pick-item" (click)="pickCustomer(null)">بدون عميل</button>
+                    @for (c of custHits(); track c.id) { <button type="button" class="pick-item" (click)="pickCustomer(c)">{{ c.name }} — {{ c.phone }}</button> }
+                    @if (!custHits().length) { <div class="pick-empty">مفيش عميل بالاسم ده — سجّله من شاشة العملاء الأول</div> }
+                  </div>
+                }
+              </div></div>
           }
           @if (canCredit() && p.credit > 0) {
             <div class="field" style="grid-column:1/-1">
@@ -262,6 +269,27 @@ export class Cashier {
   protected paying = signal(false);
   protected busy = signal(false);
   protected custId = signal('');
+  /** اختيار العميل بالكتابة والبحث بدل القائمة المنسدلة. */
+  protected custQuery = signal('');
+  protected custOpen = signal(false);
+  protected custHits = computed(() => {
+    const q = this.custQuery().trim().toLowerCase();
+    const all = this.d.customers.items();
+    if (!q) return all.slice(0, 12);
+    return all.filter((c) => (c.name || '').toLowerCase().includes(q) || (c.phone || '').includes(q)).slice(0, 12);
+  });
+  protected custName = computed(() => {
+    const id = this.custId();
+    if (!id) return '';
+    const c = this.d.customers.get(id);
+    return c ? `${c.name} — ${c.phone}` : '';
+  });
+  custSearch(v: string) { this.custQuery.set(v); this.custOpen.set(true); }
+  pickCustomer(c: { id: string; name: string; phone: string } | null) {
+    this.custId.set(c?.id ?? '');
+    this.custQuery.set('');
+    this.custOpen.set(false);
+  }
   protected creditNameEl = viewChild<ElementRef<HTMLInputElement>>('creditNameInput');
   protected readonly autoCreditLimit = 5000;
   private typedName() { return (this.creditNameEl()?.nativeElement.value ?? '').trim(); }
