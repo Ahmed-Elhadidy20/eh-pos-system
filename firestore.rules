@@ -231,6 +231,12 @@ service cloud.firestore {
       allow update: if (canP('products.edit') || (canP('sales.create') && changed(['stock','updatedAt'])) || (canP('returns.create') && changed(['stock','updatedAt'])) || (canP('purchases.edit') && changed(['stock','cost','updatedAt'])) || (canP('stock.adjust') && changed(['stock','updatedAt']))) && canDocP(resource.data) && canDocP(request.resource.data);
       allow delete: if (canP('products.edit') || (resource.data.demo == true && canP('settings.edit'))) && canDocP(resource.data);
     }
+    // تاريخ التكلفة: مجموعة منفصلة مقفولة على صلاحية costs.view — الكاشير ما يقدرش يقرا التكلفة من الشبكة.
+    match /possys_costs/{id} {
+      allow read: if canP('costs.view') && canDocP(resource.data);
+      allow create: if (canP('costs.view') || canP('purchases.edit')) && request.resource.data.keys().hasAny(['storeId']) && memberP(request.resource.data.storeId);
+      allow update, delete: if isAdminP() && canDocP(resource.data) && canDocP(request.resource.data);
+    }
     match /possys_customers/{id} {
       allow read: if canP('customers.view') && canDocP(resource.data);
       allow create: if canP('customers.edit') && request.resource.data.keys().hasAny(['storeId']) && memberP(request.resource.data.storeId) && request.resource.data.balance == 0;

@@ -166,7 +166,7 @@ export async function exportPdf(doc: XDoc) {
  * النسخة الاحتياطية ملف JSON واحد فيه كل المجموعات، وينفع يترجع منه على نفس الحساب.
  */
 export const BACKUP_COLLECTIONS = [
-  'categories', 'products', 'customers', 'suppliers', 'sales', 'returns', 'purchases',
+  'categories', 'products', 'costs', 'customers', 'suppliers', 'sales', 'returns', 'purchases',
   'stock_moves', 'shifts', 'cash_moves', 'cust_payments', 'supp_payments', 'balance_moves',
   'roles', 'users', 'meta', 'audit',
 ];

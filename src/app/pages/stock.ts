@@ -80,18 +80,19 @@ export class Stock {
         const sold = this.sold30().get(p.id) ?? 0;
         const perDay = sold / 30;
         const need = Math.ceil(perDay * cover + (p.minStock ?? 0) - p.stock);
-        return { ...p, sold, perDay: Math.round(perDay * 100) / 100, suggest: sold > 0 ? Math.max(0, need) : 0, cost: Math.max(0, need) * (p.cost ?? 0) };
+        return { ...p, sold, perDay: Math.round(perDay * 100) / 100, suggest: sold > 0 ? Math.max(0, need) : 0, cost: Math.max(0, need) * (this.d.costOf(p.id) ?? 0) };
       })
       .filter((p) => p.suggest > 0)
       .sort((a, b) => b.cost - a.cost);
   });
+  protected canCost() { return this.auth.can('costs.view'); }
   protected orderCols: Col<any>[] = [
     { label: 'الصنف', val: (p) => p.name },
     { label: 'الرصيد', val: (p) => num(p.stock), raw: (p) => p.stock },
     { label: 'مبيع ٣٠ يوم', val: (p) => num(p.sold), raw: (p) => p.sold },
     { label: 'متوسط يومي', val: (p) => num(p.perDay), raw: (p) => p.perDay },
     { label: 'الكمية المقترحة', val: (p) => num(p.suggest), raw: (p) => p.suggest },
-    { label: 'تكلفة تقديرية', val: (p) => money(p.cost), raw: (p) => p.cost },
+    ...(this.canCost() ? [{ label: 'تكلفة تقديرية', val: (p: any) => money(p.cost), raw: (p: any) => p.cost }] : []),
   ];
   async copyOrder() {
     const rows = this.suggested();
@@ -105,7 +106,7 @@ export class Stock {
   protected adj = signal<Product | null>(null);
   protected reasons = ['جرد دوري', 'تالف', 'فاقد / عجز', 'زيادة', 'تصحيح خطأ'].map((r) => ({ v: r, l: r }));
   protected active = computed(() => this.d.products.items().filter((p) => p.active));
-  protected value = computed(() => sumBy(this.active(), (p) => Math.max(0, p.stock) * p.cost));
+  protected value = computed(() => this.canCost() ? sumBy(this.active(), (p) => Math.max(0, p.stock) * (this.d.costOf(p.id) ?? 0)) : 0);
   protected lowNames = computed(() => this.d.lowStock().slice(0, 5).map((p) => p.name).join('، ') + (this.d.lowStock().length > 5 ? '…' : ''));
   protected moves = computed(() => [...this.d.moves.items()].sort((a, b) => b.at.localeCompare(a.at)));
   protected key = (p: Product) => `${p.name} ${p.barcode}`;
@@ -114,7 +115,7 @@ export class Stock {
     { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
     { label: 'الرصيد', val: (p) => num(p.stock) + ' ' + p.unit, raw: (p) => p.stock },
     { label: 'حد التنبيه', val: (p) => num(p.minStock), raw: (p) => p.minStock },
-    { label: 'قيمة الرصيد', val: (p) => money(Math.max(0, p.stock) * p.cost), raw: (p) => p.stock * p.cost },
+    ...(this.canCost() ? [{ label: 'قيمة الرصيد', val: (p: Product) => money(Math.max(0, p.stock) * (this.d.costOf(p.id) ?? 0)), raw: (p: Product) => p.stock * (this.d.costOf(p.id) ?? 0) }] : []),
     { label: 'الحالة', badge: (p) => p.stock <= 0 ? { t: 'نفد', k: 'danger' } : p.stock <= p.minStock ? { t: 'منخفض', k: 'warn' } : { t: 'جيد', k: 'success' } },
   ];
   protected mCols: Col<StockMove>[] = [

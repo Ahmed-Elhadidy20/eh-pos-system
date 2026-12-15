@@ -178,9 +178,14 @@ export class Reports {
   protected rets = computed(() => this.d.returns.items().filter((r) => r.date >= this.from() && r.date <= this.to()));
   protected retTotal = computed(() => sumBy(this.rets(), (r) => r.total));
   protected net = computed(() => round2(sumBy(this.sales(), (s) => s.total) - this.retTotal()));
+  /** تكلفة سطر بيع بتكلفة الصنف السارية في تاريخ الفاتورة (مش تكلفته النهاردة). */
+  private costOfLine(date: string, i: { productId: string; cost?: number }) {
+    const h = this.d.costOf(i.productId, date);
+    return h ?? (i.cost ?? 0);
+  }
   protected profit = computed(() => {
-    const cogs = sumBy(this.sales(), (s) => sumBy(s.items, (i) => i.qty * i.cost));
-    const rc = sumBy(this.rets(), (r) => sumBy(r.items, (i) => i.qty * i.cost));
+    const cogs = sumBy(this.sales(), (s) => sumBy(s.items, (i) => i.qty * this.costOfLine(s.date, i)));
+    const rc = sumBy(this.rets(), (r) => sumBy(r.items, (i) => i.qty * this.costOfLine(r.date, i)));
     return round2(sumBy(this.sales(), (s) => s.total - s.tax) - this.retTotal() - cogs + rc);
   });
   protected days = computed(() => {
@@ -197,7 +202,7 @@ export class Reports {
       for (const i of s.items) {
         const k = keyOf(s, i);
         const a = m.get(k) ?? { name: k, qty: 0, revenue: 0, profit: 0, count: 0 };
-        a.qty += i.qty; a.revenue += i.qty * i.price * ratio; a.profit += (i.price * ratio - i.cost) * i.qty; a.count++;
+        a.qty += i.qty; a.revenue += i.qty * i.price * ratio; a.profit += (i.price * ratio - this.costOfLine(s.date, i)) * i.qty; a.count++;
         m.set(k, a);
       }
     }
@@ -212,7 +217,7 @@ export class Reports {
     { label: 'المبيعات', val: (a) => money(a.revenue), raw: (a) => a.revenue },
     { label: 'الربح', val: (a) => money(a.profit), raw: (a) => a.profit },
   ];
-  protected stockCost = computed(() => sumBy(this.d.products.items().filter((p) => p.active), (p) => Math.max(0, p.stock) * p.cost));
+  protected stockCost = computed(() => sumBy(this.d.products.items().filter((p) => p.active), (p) => Math.max(0, p.stock) * (this.d.costOf(p.id) ?? 0)));
   protected stockSale = computed(() => sumBy(this.d.products.items().filter((p) => p.active), (p) => Math.max(0, p.stock) * p.price));
   protected lowCols: Col<any>[] = [
     { label: 'الصنف', val: (p) => p.name }, { label: 'الرصيد', val: (p) => num(p.stock), raw: (p) => p.stock }, { label: 'حد التنبيه', val: (p) => num(p.minStock) },
@@ -242,7 +247,7 @@ export class Reports {
     const cut = dayKey(addDays(new Date(), -this.deadDays()));
     return this.d.products.items()
       .filter((p) => p.active && p.stock > 0 && (this.lastSold().get(p.id) ?? '') < cut)
-      .map((p) => ({ ...p, lastSold: this.lastSold().get(p.id) ?? '—', tied: round2(Math.max(0, p.stock) * p.cost) }))
+      .map((p) => ({ ...p, lastSold: this.lastSold().get(p.id) ?? '—', tied: round2(Math.max(0, p.stock) * (this.d.costOf(p.id) ?? 0)) }))
       .sort((a, b) => b.tied - a.tied);
   });
   protected deadValue = computed(() => round2(sumBy(this.dead(), (p) => p.tied)));

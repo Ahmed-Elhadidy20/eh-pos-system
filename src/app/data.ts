@@ -4,6 +4,7 @@ import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
 import { Coll, audit, currentStore, type Base } from './core/store';
+import { costAt, type CostRow } from './core/costs';
 import { dayKey, round2, sumBy } from './core/fmt';
 
 export interface Category extends Base { name: string }
@@ -23,7 +24,7 @@ export interface Product extends Base {
 }
 export interface Customer extends Base { name: string; phone: string; address: string; creditLimit: number; balance: number; notes: string }
 export interface Supplier extends Base { name: string; phone: string; address: string; balance: number; notes: string }
-export interface SaleItem { productId: string; name: string; qty: number; price: number; listPrice?: number; cost: number }
+export interface SaleItem { productId: string; name: string; qty: number; price: number; listPrice?: number; /** تكلفة وقت البيع — للسجلات القديمة بس؛ الجديد بيتحسب من تاريخ التكلفة */ cost?: number }
 export interface Sale extends Base {
   no: number; date: string; at: string; shiftId: string; cashierId: string; cashierName: string;
   customerId: string; customerName: string; items: SaleItem[];
@@ -65,6 +66,8 @@ export class Data {
   readonly meta = inject(Meta);
   readonly categories = new Coll<Category>('possys_categories', 'products.view');
   readonly products = new Coll<Product>('possys_products', 'products.view');
+  /** تاريخ التكلفة — بيتحمّل بس لصاحب صلاحية costs.view، والكاشير ما بيشوفهوش. */
+  readonly costs = new Coll<CostRow>('possys_costs', 'costs.view');
   readonly customers = new Coll<Customer>('possys_customers', 'customers.view');
   readonly suppliers = new Coll<Supplier>('possys_suppliers', 'purchases.view');
   readonly sales = new Coll<Sale>('possys_sales', 'sales.view', { field: 'date', days: 400 });
@@ -211,6 +214,16 @@ export class Data {
     return { no, total };
   }
 
+  /** التكلفة السارية للصنف في تاريخ معين (افتراضياً النهاردة). undefined = مفيش تكلفة مسجلة. */
+  costOf(itemId: string, date = dayKey()) { return costAt(this.costs.items(), itemId, date); }
+  /** بيسجل تكلفة جديدة للصنف بتاريخها لو اتغيرت عن السارية — ده اللي بيخلي ربح الفترة القديمة ثابت. */
+  async setCost(itemId: string, cost: number, from = dayKey()) {
+    const c = round2(Number(cost) || 0);
+    const cur = this.costOf(itemId, from);
+    if (cur !== undefined && round2(cur) === c) return;
+    await this.costs.add({ itemId, cost: c, from });
+  }
+
   async receivePurchase(d: { supplier: Supplier; items: Purchase['items']; paid: number; note: string; date: string }) {
     const total = round2(sumBy(d.items, (i) => i.qty * i.cost));
     const no = await this.meta.next('purchase');
@@ -223,11 +236,13 @@ export class Data {
       createdAt: st.at, createdBy: m.id,
     });
     for (const i of d.items) {
-      b.update(this.ref('products', i.productId), { stock: increment(i.qty), cost: i.cost, updatedAt: st.at });
+      b.update(this.ref('products', i.productId), { stock: increment(i.qty), updatedAt: st.at });
       b.set(this.ref('stock_moves', this.moves.newId()), { productId: i.productId, productName: i.name, type: 'purchase', qty: i.qty, ref: 'شراء #' + no, note: d.supplier.name, date: d.date, at: st.at, by: m.name, createdAt: st.at, createdBy: m.id });
     }
     if (due !== 0) b.update(this.ref('suppliers', d.supplier.id), { balance: increment(due), updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'purchase' });
     await b.commit();
+    // تكلفة الشراء بتتسجل بتاريخ الفاتورة، مش بتتكتب على مستند الصنف
+    for (const i of d.items) await this.setCost(i.productId, i.cost, d.date);
     return { no, total };
   }
 

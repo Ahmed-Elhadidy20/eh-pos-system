@@ -142,7 +142,7 @@ export class Products {
       { label: 'المنتج', val: (p) => (p.image ? '🖼 ' : '') + p.name },
       { label: 'الباركود', val: (p) => p.barcode, cls: 'ltr' },
       { label: 'القسم', val: (p) => this.d.catName(p.categoryId) },
-      ...(this.auth.can('costs.view') ? [{ label: 'التكلفة', val: (p: Product) => money(p.cost), raw: (p: Product) => p.cost }] : []),
+      ...(this.auth.can('costs.view') ? [{ label: 'التكلفة', val: (p: Product) => money(this.costNow(p.id)), raw: (p: Product) => this.costNow(p.id) }] : []),
       { label: 'سعر البيع', val: (p) => money(p.price), raw: (p) => p.price },
       { label: 'سعر الجملة', val: (p) => (p.priceWholesale ? money(p.priceWholesale) : '—'), raw: (p) => p.priceWholesale ?? 0 },
       { label: 'الصلاحية', badge: (p) => expiryBadge(p) },
@@ -153,7 +153,7 @@ export class Products {
   }
   protected acts = computed<RowAction<Product>[]>(() => [
     ...(this.auth.can('products.edit') ? [
-      { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p, price: Math.round(p.price * 100) / 100, cost: Math.round(p.cost * 100) / 100, priceWholesale: p.priceWholesale ? Math.round(p.priceWholesale * 100) / 100 : p.priceWholesale }) },
+      { label: 'تعديل', icon: '✏', run: (p: Product) => this.form.set({ ...p, price: Math.round(p.price * 100) / 100, cost: Math.round(this.costNow(p.id) * 100) / 100, priceWholesale: p.priceWholesale ? Math.round(p.priceWholesale * 100) / 100 : p.priceWholesale }) },
       { label: 'إيقاف', icon: '⛔', kind: 'danger' as const, show: (p: Product) => p.active, run: (p: Product) => this.setActive(p, false) },
       { label: 'تفعيل', icon: '✅', show: (p: Product) => !p.active, run: (p: Product) => this.setActive(p, true) },
     ] : []),
@@ -208,6 +208,8 @@ export class Products {
     }
     return o;
   });
+  /** التكلفة الحالية للصنف من تاريخ التكلفة (مش من مستند الصنف). */
+  protected costNow(id: string) { return this.d.costOf(id) ?? 0; }
   newProduct() { this.form.set({ unit: 'قطعة', stock: 0, cost: 0, price: 0, minStock: this.d.meta.get('defaultMinStock') ?? 5, active: true }); }
   async pickImage(e: Event) {
     const inp = e.target as HTMLInputElement;
@@ -304,14 +306,17 @@ export class Products {
         }
         const payload: Record<string, unknown> = {
           name: r.name, barcode: r.barcode, categoryId, unit: r.unit,
-          price: Math.round(r.price * 100) / 100, cost: Math.round(r.cost * 100) / 100,
+          price: Math.round(r.price * 100) / 100,
           stock: r.stock, minStock: r.minStock, active: true,
           priceWholesale: r.priceWholesale ? Math.round(r.priceWholesale * 100) / 100 : 0,
           expiry: r.expiry || '', trackExpiry: !!r.expiry,
         };
         const existing = r.barcode ? this.d.products.items().find((p) => p.barcode === r.barcode) : undefined;
+        let pid = existing?.id ?? '';
         if (existing) { delete payload['stock']; await this.d.products.update(existing.id, payload, { product: r.name, source: 'استيراد' }); updated++; }
-        else { await this.d.products.add(payload); added++; }
+        else { pid = await this.d.products.add(payload); added++; }
+        // التكلفة بتتحفظ في تاريخ التكلفة مش على الصنف
+        if (pid && r.cost > 0) await this.d.setCost(pid, r.cost);
       }
       this.ui.toast(`تم الاستيراد: ${num(added)} جديد · ${num(updated)} محدّث`);
       this.closeImport();
@@ -324,6 +329,9 @@ export class Products {
     try {
       const cur = this.form()!;
       const data: Record<string, any> = { ...v, active: cur['active'] ?? true };
+      // التكلفة مش بتتخزن على مستند الصنف — بتتسجل في تاريخ التكلفة بتاريخ النهاردة
+      const newCost = this.auth.can('costs.view') && data['cost'] !== undefined ? Number(data['cost']) : null;
+      delete data['cost'];
       // الأسعار بتتخزن بمنزلتين عشان ما تظهرش أرقام زي 8.100000381
       for (const k of ['price', 'cost', 'priceWholesale', 'stock', 'minStock']) {
         if (data[k] !== undefined && data[k] !== '' && data[k] !== null) data[k] = Math.round(Number(data[k]) * 100) / 100;
@@ -333,14 +341,17 @@ export class Products {
         const before = this.d.products.get(cur['id']);
         const changes: Record<string, unknown> = {};
         if (before && Number(before.price) !== Number(data['price'])) changes['سعر البيع'] = `${before.price} → ${data['price']}`;
-        if (before && Number(before.cost) !== Number(data['cost'])) changes['التكلفة'] = `${before.cost} → ${data['cost']}`;
+        const prevCost = before ? this.costNow(cur['id']) : 0;
+        if (before && newCost !== null && Number(prevCost) !== Number(newCost)) changes['التكلفة'] = `${prevCost} → ${newCost}`;
         if (before && (before.priceWholesale ?? 0) !== (data['priceWholesale'] ?? 0)) changes['سعر الجملة'] = `${before.priceWholesale ?? 0} → ${data['priceWholesale'] ?? 0}`;
         if (before && (before.expiry ?? '') !== (data['expiry'] ?? '')) changes['الصلاحية'] = `${before.expiry ?? '—'} → ${data['expiry'] ?? '—'}`;
         await this.d.products.update(cur['id'], data, Object.keys(changes).length ? { product: before?.name, ...changes } : {});
+        if (newCost !== null) await this.d.setCost(cur['id'], newCost);
       }
       else {
         if (!data['barcode']) data['barcode'] = '2' + String(Date.now()).slice(-9) + String(Math.floor(Math.random() * 900) + 100);
-        await this.d.products.add(data);
+        const id = await this.d.products.add(data);
+        if (newCost !== null) await this.d.setCost(id, newCost);
       }
       this.form.set(null); this.ui.toast('تم حفظ المنتج');
     } catch (e) { this.ui.error(e); }

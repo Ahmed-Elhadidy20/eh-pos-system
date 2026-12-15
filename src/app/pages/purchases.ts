@@ -128,7 +128,7 @@ export class Purchases {
   addLine(pid: string) {
     const p = this.d.products.get(pid); if (!p) return;
     if (this.lines().some((l) => l.productId === pid)) return this.ui.toast('الصنف مضاف بالفعل', 'err');
-    this.lines.update((ls) => [...ls, { productId: p.id, name: p.name, qty: 1, cost: p.cost }]);
+    this.lines.update((ls) => [...ls, { productId: p.id, name: p.name, qty: 1, cost: this.d.costOf(p.id) ?? 0 }]);
   }
   upd(l: PLine, k: 'qty' | 'cost', v: string) { this.lines.update((ls) => ls.map((x) => (x === l ? { ...x, [k]: Number(v) || 0 } : x))); }
   del(l: PLine) { this.lines.update((ls) => ls.filter((x) => x !== l)); }

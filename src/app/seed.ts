@@ -91,7 +91,9 @@ export async function seedDemo(d: Data, byName: string) {
 
   for (const [id, name] of CATS) await put(d.categories, id, { name });
   for (const [id, name, sku, barcode, categoryId, unit, cost, price, stock, minStock] of PRODS) {
-    await put(d.products, id, { name, sku, barcode, categoryId, unit, cost, price, stock, minStock, active: true });
+    await put(d.products, id, { name, sku, barcode, categoryId, unit, price, stock, minStock, active: true });
+    // التكلفة بتتسجل في تاريخ التكلفة بتاريخ افتتاحي (مش على مستند الصنف)
+    if (cost > 0) await d.costs.add({ itemId: id, cost, from: day(30) });
   }
   // Balances are never written as a plain field: each one is recorded as an admin adjustment
   // (possys_balance_moves) in the same batch, which is the only way the rules accept a change.

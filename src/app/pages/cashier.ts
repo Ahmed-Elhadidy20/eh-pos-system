@@ -6,7 +6,7 @@ import { printReceipt, printThermal, thermalPayload } from '../receipt';
 import { Auth } from '../core/auth';
 import { expiryState } from './products';
 
-interface Line { productId: string; name: string; price: number; listPrice: number; disc: number; cost: number; qty: number; stock: number; unit: string; expiry?: string }
+interface Line { productId: string; name: string; price: number; listPrice: number; disc: number; qty: number; stock: number; unit: string; expiry?: string }
 interface Held { id: number; at: string; lines: Line[]; discount: number; customerId: string }
 const HELD_KEY = 'possys.held';
 /** تطبيع اسم العميل للمقارنة: توحيد المسافات وحالة الحروف */
@@ -415,7 +415,7 @@ export class Cashier {
     this.lines.update((ls) => {
       const i = ls.findIndex((l) => l.productId === p.id);
       if (i >= 0) { const c = [...ls]; c[i] = { ...c[i], qty: round2(c[i].qty + qty) }; return c; }
-      return [...ls, { productId: p.id, name: p.name, price: p.price, listPrice: p.price, disc: 0, cost: p.cost, qty, stock: p.stock, unit: p.unit, expiry: p.expiry }];
+      return [...ls, { productId: p.id, name: p.name, price: p.price, listPrice: p.price, disc: 0, qty, stock: p.stock, unit: p.unit, expiry: p.expiry }];
     });
   }
   /** باركود الميزان: ١٣ رقم بيبدأ بـ2 — أول ٥ أرقام كود الصنف، والخمسة اللي بعدهم الوزن بالجرام. */
@@ -551,7 +551,7 @@ export class Cashier {
     try {
       if (this.isDemo()) {
         // وضع العرض: بنحسب الفاتورة ونطبعها محلياً، من غير أي كتابة على قاعدة البيانات
-        const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice, cost: l.cost }));
+        const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice }));
         const total = this.total();
         this.paying.set(false);
         this.ui.toast('ده حساب عرض: الفاتورة اتحسبت بس مش هتتحفظ. اعمل حساب لمحلك عشان تبيع فعلاً.', 'err');
@@ -560,7 +560,7 @@ export class Cashier {
         this.busy.set(false);
         return;
       }
-      const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice, cost: l.cost }));
+      const items: SaleItem[] = this.lines().map((l) => ({ productId: l.productId, name: l.name, qty: l.qty, price: l.price, listPrice: l.listPrice }));
       let cust: Customer | undefined = this.d.customers.get(this.custId());
       if (this.p.credit > 0) {
         const typed = this.typedName();
