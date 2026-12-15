@@ -62,10 +62,10 @@ import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type 
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
         <span>كل</span>
         <input class="input" type="number" min="1" max="30" style="max-width:90px" [value]="devCfg().every" (change)="devEvery($event)" />
-        <select class="select" style="max-width:130px" [value]="devCfg().unit" (change)="devUnit($event)">
-          <option value="hours">ساعة</option>
-          <option value="days">يوم</option>
-        </select>
+        <div class="seg" role="group" aria-label="وحدة المدة">
+          <button type="button" class="seg-btn" [class.on]="devCfg().unit === 'hours'" (click)="devUnit('hours')">ساعة</button>
+          <button type="button" class="seg-btn" [class.on]="devCfg().unit === 'days'" (click)="devUnit('days')">يوم</button>
+        </div>
         <span>· نحتفظ بآخر</span>
         <input class="input" type="number" min="1" max="60" style="max-width:90px" [value]="devCfg().keep" (change)="devKeep($event)" />
         <span>نسخة</span>
@@ -194,7 +194,7 @@ export class Settings {
   protected devEnable(e: Event) { const c = loadCfg(); c.enabled = (e.target as HTMLInputElement).checked; saveCfg(c); }
   protected devMode(m: 'downloads' | 'folder') { const c = loadCfg(); c.mode = m; saveCfg(c); }
   protected devEvery(e: Event) { const c = loadCfg(); c.every = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); saveCfg(c); }
-  protected devUnit(e: Event) { const c = loadCfg(); c.unit = ((e.target as HTMLSelectElement).value === 'hours' ? 'hours' : 'days'); saveCfg(c); }
+  protected devUnit(u: 'hours' | 'days') { const c = loadCfg(); c.unit = u; saveCfg(c); }
   protected devKeep(e: Event) { const c = loadCfg(); c.keep = Math.max(1, Number((e.target as HTMLInputElement).value) || 7); saveCfg(c); }
   async chooseFolder() {
     try { const n = await pickFolder(); await this.refreshDev(); this.ui.toast(`تم اختيار الفولدر: ${n}`); }

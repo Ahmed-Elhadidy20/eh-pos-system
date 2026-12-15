@@ -272,3 +272,8 @@ tr.clickable { cursor: pointer; }
   .tabs button { padding: 8px 10px; }
 }
 @media print { .shell { display: block; } .main { display: block; } body { background: #fff; } .card { box-shadow: none; border: none; } }
+
+// أزرار اختيار بدل القائمة المنسدلة
+.seg { display: inline-flex; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; }
+.seg-btn { min-height: 40px; padding: 0 14px; border: none; background: transparent; border-radius: 8px; font: inherit; font-weight: 700; color: var(--muted); cursor: pointer; }
+.seg-btn.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }

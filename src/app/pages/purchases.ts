@@ -31,19 +31,28 @@ interface PLine { productId: string; name: string; qty: number; cost: number }
       <app-modal title="فاتورة شراء جديدة" width="820px" (closed)="nw.set(false)">
         <div class="form-grid">
           <div class="field"><label>المورد <b class="req">*</b></label>
-            <select class="select" (change)="supId.set($any($event.target).value)">
-              <option value="">اختر المورد…</option>
-              @for (s of d.suppliers.items(); track s.id) { <option [value]="s.id" [selected]="supId() === s.id">{{ s.name }}</option> }
-            </select></div>
+            <div class="picker">
+              <input class="input" [value]="supName()" (input)="supSearch($any($event.target).value)" placeholder="اكتب اسم المورد…" autocomplete="off" />
+              @if (supOpen()) {
+                <div class="pick-list">
+                  @for (x of supHits(); track x.id) { <button type="button" class="pick-item" (click)="pickSup(x)">{{ x.name }}</button> }
+                  @if (!supHits().length) { <div class="pick-empty">مفيش مورد بالاسم ده — سجّله من شاشة الموردين</div> }
+                </div>
+              }
+            </div></div>
           <div class="field"><label>تاريخ الفاتورة</label><input class="input" type="date" [value]="date()" (change)="date.set($any($event.target).value)" /></div>
         </div>
         <h3 style="margin:14px 0 8px">الأصناف</h3>
         <div class="row" style="gap:8px;flex-wrap:wrap">
-          <select class="select" style="flex:1;min-width:200px" #sel>
-            <option value="">اختر صنفاً لإضافته…</option>
-            @for (p of d.products.items(); track p.id) { <option [value]="p.id">{{ p.name }} ({{ num(p.stock) }})</option> }
-          </select>
-          <button class="btn" (click)="addLine(sel.value); sel.value = ''"><i class="ic ic-plus"></i> إضافة</button>
+          <div class="picker" style="flex:1;min-width:200px">
+            <input class="input" [value]="prodQ()" (input)="prodQ.set($any($event.target).value)" placeholder="اكتب اسم الصنف أو الباركود لإضافته…" autocomplete="off" />
+            @if (prodQ().trim()) {
+              <div class="pick-list">
+                @for (x of prodHits(); track x.id) { <button type="button" class="pick-item" (click)="addProduct(x.id)">{{ x.name }} ({{ num(x.stock) }})</button> }
+                @if (!prodHits().length) { <div class="pick-empty">مفيش صنف مطابق</div> }
+              </div>
+            }
+          </div>
         </div>
         <div class="table-wrap" style="margin-top:10px"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الإجمالي</th><th></th></tr></thead><tbody>
           @for (l of lines(); track l.productId) {
@@ -74,6 +83,26 @@ export class Purchases {
   protected view = signal<Purchase | null>(null);
   protected nw = signal(false); protected busy = signal(false);
   protected supId = signal(''); protected date = signal(dayKey());
+  /** اختيار المورد والصنف بالكتابة والبحث بدل القوائم المنسدلة. */
+  protected supQuery = signal('');
+  protected supOpen = signal(false);
+  protected supHits = computed(() => {
+    const q = this.supQuery().trim().toLowerCase();
+    const all = this.d.suppliers.items();
+    return (q ? all.filter((x) => (x.name || '').toLowerCase().includes(q)) : all).slice(0, 12);
+  });
+  protected supName = computed(() => { const id = this.supId(); const x = id ? this.d.suppliers.get(id) : null; return x ? x.name : ''; });
+  supSearch(v: string) { this.supQuery.set(v); this.supOpen.set(true); }
+  pickSup(x: { id: string; name: string }) { this.supId.set(x.id); this.supQuery.set(''); this.supOpen.set(false); }
+
+  protected prodQ = signal('');
+  protected prodHits = computed(() => {
+    const q = this.prodQ().trim().toLowerCase();
+    const all = this.d.products.items();
+    if (!q) return [];
+    return all.filter((x) => (x.name || '').toLowerCase().includes(q) || (x.barcode || '') === q).slice(0, 10);
+  });
+  addProduct(id: string) { this.addLine(id); this.prodQ.set(''); }
   protected lines = signal<PLine[]>([]);
   protected paid = signal(0); protected note = signal('');
   protected rows = computed(() => [...this.d.purchases.items()].sort((a, b) => b.no - a.no));
