@@ -204,6 +204,18 @@ export class Audit {
       const t = String(v);
       return VAL_AR[t] ?? t;
     };
+    // قبل/بعد: الحقول اللي اتغيرت بس، والقيمة القديمة والجديدة جنب بعض
+    const before = d['before'] as Record<string, unknown> | undefined;
+    const after = d['after'] as Record<string, unknown> | undefined;
+    if (before || after) {
+      const b = before ?? {}, a = after ?? {};
+      const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== 'before' && k !== 'after');
+      if (!keys.length) return e.entityId ? `رقم مرجعي: ${e.entityId}` : '—';
+      const label = (k: string) => KEY_AR[k] ?? k;
+      if (e.action === 'create' || !before) return keys.map((k) => `${label(k)}: ${fmt(a[k])}`).join(' · ');
+      if (e.action === 'delete' || !after) return keys.map((k) => `${label(k)}: ${fmt(b[k])}`).join(' · ');
+      return keys.map((k) => `${label(k)}: من ${fmt(b[k])} إلى ${fmt(a[k])}`).join(' · ');
+    }
     // بنعرض القيم اللي فيها معلومة بس: الأصفار والحقول الفاضية بتتشال عشان التفاصيل تبقى مقروءة
     const isEmpty = (v: unknown) => v === 0 || v === '' || v === null || v === undefined || v === false;
     const keys = Object.keys(d).filter((k) => !isEmpty(d[k]));
