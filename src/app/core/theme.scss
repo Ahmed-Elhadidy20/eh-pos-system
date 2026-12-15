@@ -193,7 +193,6 @@ tbody tr:hover { background: var(--brand-soft); }
   .page-head { gap: 10px; }
   .page-head h2 { font-size: 18px; }
   .table-wrap { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
-  .table-wrap table { min-width: 560px; }
 }
 @media (max-width: 520px) {
   .g-4 { grid-template-columns: repeat(2, 1fr); gap: 10px; }
