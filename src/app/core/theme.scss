@@ -183,9 +183,9 @@ tbody tr:hover { background: var(--brand-soft); }
   .topbar .tb-act { width: 44px; height: 44px; padding: 0; justify-content: center; flex-shrink: 0; }
   .topbar .tb-act .lbl { display: none; }
   .topbar .menu-btn { width: 44px; height: 44px; }
-  .topbar .sync-chip { font-size: 0; width: 12px; height: 12px; border-radius: 50%; padding: 0; flex-shrink: 0; background: #22c55e; }
-  .topbar .sync-chip.warn { background: #f59e0b; }
-  .topbar .sync-chip.busy { background: #3b82f6; }
+  .sync-chip { font-size: 0 !important; line-height: 0; width: 12px; height: 12px; border-radius: 50%; padding: 0; flex-shrink: 0; background: #22c55e; }
+  .sync-chip.warn { background: #f59e0b; }
+  .sync-chip.busy { background: #3b82f6; }
   // الأزرار الأساسية بمقاس إصبع، والثانوية مش أقل من 36.
   .btn { min-height: 42px; }
   .btn.sm { min-height: 36px; }
