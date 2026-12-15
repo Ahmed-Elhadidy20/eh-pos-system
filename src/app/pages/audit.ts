@@ -1,4 +1,4 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, HostListener, computed, signal } from '@angular/core';
 import { collection, getDocs, limit, orderBy, query } from 'firebase/firestore';
 import { db } from '../core/firebase';
 import { AppTable, type Col } from '../core/ui';
@@ -58,14 +58,30 @@ const cairo = (iso: string) => {
       <div class="page-head"><h2>سجل التغييرات</h2></div>
       <div class="toolbar" style="margin:10px 0;flex-wrap:wrap">
         <input class="input" style="max-width:230px" placeholder="بحث بالمستخدم أو السجل" [value]="q()" (input)="q.set($any($event.target).value)" />
-        <select class="select" style="max-width:170px" (change)="action.set($any($event.target).value)">
-          <option value="">كل العمليات</option>
-          @for (a of actionOptions; track a.v) { <option [value]="a.v" [selected]="action() === a.v">{{ a.l }}</option> }
-        </select>
-        <select class="select" style="max-width:170px" (change)="entity.set($any($event.target).value)">
-          <option value="">كل السجلات</option>
-          @for (e of entityOptions; track e.v) { <option [value]="e.v" [selected]="entity() === e.v">{{ e.l }}</option> }
-        </select>
+        <div class="picker" style="max-width:190px">
+          <input class="input" autocomplete="off" [value]="actOpen() ? actQ() : actLabel()"
+            [placeholder]="actOpen() ? (actLabel() || 'اكتب اسم العملية…') : 'كل العمليات'"
+            (focus)="actOpen.set(true); actQ.set('')" (input)="actQ.set($any($event.target).value)" />
+          @if (actOpen()) {
+            <div class="pick-list">
+              <button type="button" class="pick-item" [class.on]="!action()" (click)="pickAct('')">كل العمليات</button>
+              @for (a of actHits(); track a.v) { <button type="button" class="pick-item" [class.on]="action() === a.v" (click)="pickAct(a.v)">{{ a.l }}</button> }
+              @if (!actHits().length) { <div class="pick-empty">مفيش عملية بالاسم ده</div> }
+            </div>
+          }
+        </div>
+        <div class="picker" style="max-width:190px">
+          <input class="input" autocomplete="off" [value]="entOpen() ? entQ() : entLabel()"
+            [placeholder]="entOpen() ? (entLabel() || 'اكتب اسم السجل…') : 'كل السجلات'"
+            (focus)="entOpen.set(true); entQ.set('')" (input)="entQ.set($any($event.target).value)" />
+          @if (entOpen()) {
+            <div class="pick-list">
+              <button type="button" class="pick-item" [class.on]="!entity()" (click)="pickEnt('')">كل السجلات</button>
+              @for (e of entHits(); track e.v) { <button type="button" class="pick-item" [class.on]="entity() === e.v" (click)="pickEnt(e.v)">{{ e.l }}</button> }
+              @if (!entHits().length) { <div class="pick-empty">مفيش سجل بالاسم ده</div> }
+            </div>
+          }
+        </div>
         <label class="small muted">من</label><input class="input" style="width:150px" type="date" [value]="from()" (change)="from.set($any($event.target).value)" />
         <label class="small muted">إلى</label><input class="input" style="width:150px" type="date" [value]="to()" (change)="to.set($any($event.target).value)" />
         <button class="btn sm" (click)="clearFilters()">مسح الفلاتر</button>
@@ -95,6 +111,25 @@ export class Audit {
   protected to = signal('');
   protected actionOptions = Object.entries(ACTIONS).map(([v, l]) => ({ v, l }));
   protected entityOptions = Object.entries(ENTITIES).map(([v, l]) => ({ v, l }));
+  protected actQ = signal(''); protected actOpen = signal(false);
+  protected entQ = signal(''); protected entOpen = signal(false);
+  protected actLabel = computed(() => this.actionOptions.find((x) => x.v === this.action())?.l ?? '');
+  protected entLabel = computed(() => this.entityOptions.find((x) => x.v === this.entity())?.l ?? '');
+  protected actHits = computed(() => {
+    const q = this.actQ().trim().toLowerCase();
+    return (q ? this.actionOptions.filter((x) => x.l.includes(q) || x.v.includes(q)) : this.actionOptions).slice(0, 20);
+  });
+  protected entHits = computed(() => {
+    const q = this.entQ().trim().toLowerCase();
+    return (q ? this.entityOptions.filter((x) => x.l.includes(q) || x.v.includes(q)) : this.entityOptions).slice(0, 20);
+  });
+  pickAct(v: string) { this.action.set(v); this.actQ.set(''); this.actOpen.set(false); }
+  pickEnt(v: string) { this.entity.set(v); this.entQ.set(''); this.entOpen.set(false); }
+  @HostListener('document:pointerdown', ['$event'])
+  closeAuditPicks(e: PointerEvent) {
+    const t = e.target as HTMLElement | null;
+    if (!t || !t.closest('.picker')) { this.actOpen.set(false); this.entOpen.set(false); }
+  }
   protected rows = computed(() => {
     const t = this.q().trim().toLowerCase();
     const a = this.action(), e = this.entity(), f = this.from(), to = this.to();

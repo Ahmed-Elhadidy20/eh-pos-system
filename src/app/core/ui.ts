@@ -105,10 +105,28 @@ export interface Field {
             }
             @switch (f.type) {
               @case ('select') {
-                <select class="select" [id]="'f-' + f.key" (change)="set(f.key, $any($event.target).value, f)" [disabled]="f.readonly">
-                  <option value="" [selected]="vals()[f.key] === '' || vals()[f.key] == null">اختر…</option>
-                  @for (o of f.options ?? []; track o.v) { <option [value]="o.v" [selected]="'' + o.v === '' + vals()[f.key]">{{ o.l }}</option> }
-                </select>
+                @if (shortList(f)) {
+                  <div class="seg" [id]="'f-' + f.key">
+                    @for (o of f.options ?? []; track o.v) {
+                      <button type="button" class="seg-btn" [class.on]="'' + o.v === '' + vals()[f.key]" [disabled]="f.readonly" (click)="set(f.key, o.v, f)">{{ o.l }}</button>
+                    }
+                  </div>
+                } @else {
+                  <div class="picker">
+                    <input class="input" [id]="'f-' + f.key" autocomplete="off" [readOnly]="!!f.readonly"
+                      [value]="openKey() === f.key ? (q()[f.key] ?? '') : selLabel(f)"
+                      [placeholder]="openKey() === f.key ? (selLabel(f) || 'اكتب للبحث…') : (f.placeholder ?? 'اختر…')"
+                      (focus)="openPick(f.key)" (input)="typePick(f.key, $any($event.target).value)" />
+                    @if (openKey() === f.key) {
+                      <div class="pick-list">
+                        @for (o of pickOpts(f); track o.v) {
+                          <button type="button" class="pick-item" [class.on]="'' + o.v === '' + vals()[f.key]" (click)="choose(f, o.v)">{{ o.l }}</button>
+                        }
+                        @if (!pickOpts(f).length) { <div class="pick-empty">لا نتائج مطابقة</div> }
+                      </div>
+                    }
+                  </div>
+                }
               }
               @case ('textarea') {
                 <textarea class="input" rows="3" [id]="'f-' + f.key" [value]="vals()[f.key] ?? ''" [placeholder]="f.placeholder ?? ''"
@@ -148,6 +166,38 @@ export class AppForm {
   cancel = output();
   changed = output<Record<string, any>>();
   protected shown = signal(false);
+  protected openKey = signal<string | null>(null);
+  protected q = signal<Record<string, string>>({});
+  @HostListener('document:pointerdown', ['$event'])
+  closePick(e: PointerEvent) {
+    const t = e.target as HTMLElement | null;
+    if (!t || !t.closest('.picker')) this.openKey.set(null);
+  }
+  /** قوائم قصيرة (٤ خيارات أو أقل بلا خيار فارغ) بتبقى أزرار مباشرة بدل قائمة. */
+  shortList(f: Field): boolean {
+    const o = f.options ?? [];
+    return o.length > 0 && o.length <= 4 && o.every((x) => x.v !== '' && x.v !== null && x.v !== undefined) && !f.placeholder;
+  }
+  selLabel(f: Field): string {
+    const cur = this.vals()[f.key];
+    if (cur === '' || cur === null || cur === undefined) return '';
+    const o = (f.options ?? []).find((x) => '' + x.v === '' + cur);
+    return o ? o.l : '';
+  }
+  openPick(k: string) { this.q.update((x) => ({ ...x, [k]: '' })); this.openKey.set(k); }
+  typePick(k: string, v: string) { this.q.update((x) => ({ ...x, [k]: v })); this.openKey.set(k); }
+  pickOpts(f: Field): { v: string | number; l: string }[] {
+    const raw = (this.q()[f.key] ?? '').trim().toLowerCase();
+    let all = [...(f.options ?? [])];
+    if (!f.required && !all.some((o) => o.v === '')) all = [{ v: '', l: '— بدون —' }, ...all];
+    const list = raw ? all.filter((o) => ('' + o.l).toLowerCase().includes(raw) || ('' + o.v).toLowerCase().includes(raw)) : all;
+    return list.slice(0, 40);
+  }
+  choose(f: Field, v: string | number) {
+    this.set(f.key, v, f);
+    this.q.update((x) => ({ ...x, [f.key]: '' }));
+    this.openKey.set(null);
+  }
   protected vals = linkedSignal<Record<string, any>>(() => ({ ...this.value() }));
 
   set(key: string, raw: any, f: Field) {

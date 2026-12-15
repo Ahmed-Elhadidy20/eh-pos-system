@@ -54,10 +54,10 @@ import { printReceipt, printReturn, printThermal, thermalPayload } from '../rece
         </tbody></table></div>
         <div class="muted small" style="margin-top:8px">المرتجع بيتحسب بسعر الفاتورة الأصلي وقت البيع — مش بسعر الصنف الحالي في المخزن.</div>
         <div class="field" style="margin-top:12px"><label>طريقة رد المبلغ</label>
-          <select class="select" (change)="setMethod($any($event.target).value)">
-            <option value="cash" [selected]="r.method === 'cash'">نقداً من الدرج</option>
-            @if (r.sale.customerId) { <option value="credit" [selected]="r.method === 'credit'">خصم من حساب العميل</option> }
-          </select></div>
+          <div class="seg">
+            <button type="button" class="seg-btn" [class.on]="r.method === 'cash'" (click)="setMethod('cash')">نقداً من الدرج</button>
+            @if (r.sale.customerId) { <button type="button" class="seg-btn" [class.on]="r.method === 'credit'" (click)="setMethod('credit')">خصم من حساب العميل</button> }
+          </div></div>
         <div class="hint-box" style="margin-top:12px">المبلغ المردود: {{ money(retAmount()) }}</div>
         <div class="actions" style="display:flex;gap:10px;margin-top:14px">
           <button class="btn success" [disabled]="!retAmount() || busy()" (click)="confirmReturn()">تأكيد المرتجع</button>
