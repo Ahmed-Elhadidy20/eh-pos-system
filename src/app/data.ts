@@ -10,7 +10,8 @@ import { dayKey, round2, sumBy } from './core/fmt';
 export interface Category extends Base { name: string }
 export interface Product extends Base {
   name: string; barcode: string; sku: string; categoryId: string; unit: string;
-  cost: number; price: number; stock: number; minStock: number; active: boolean;
+  /** التكلفة مش هنا: بتتسجل في possys_costs (تاريخ تكلفة) عشان الكاشير ما يشوفهاش. */
+  price: number; stock: number; minStock: number; active: boolean;
   /** سعر الجملة (اختياري) — بيظهر في الكاشير كسعر تاني للاختيار */
   priceWholesale?: number;
   /** صورة المنتج (dataURL مصغّرة) */
