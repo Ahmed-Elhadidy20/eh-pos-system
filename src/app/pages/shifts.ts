@@ -46,7 +46,7 @@ import { esc } from '../core/fmt';
     } @else {
       <div class="card" style="max-width:480px">
         <h3>لا توجد لديك وردية مفتوحة</h3>
-        <app-form [fields]="[{ key: 'cash', label: 'النقدية في الدرج الآن', type: 'number', required: true, min: 0, full: true }]" [value]="{ cash: 0 }" submitLabel="فتح وردية" [cancelable]="false" (save)="open($event)" />
+        <app-form [fields]="openFields" [value]="{ cash: 0, name: '' }" submitLabel="فتح وردية" [cancelable]="false" (save)="open($event)" />
       </div>
     }
 
@@ -112,7 +112,16 @@ export class Shifts {
   /** الفرق بين إجمالي المبيعات والنقدي اللي المفروض يكون في الدرج */
   nonCash(s: Shift) { return round2(this.sales(s) - this.cashSales(s)); }
   moves(s: Shift) { return sumBy(this.d.cashMoves.items().filter((x) => x.shiftId === s.id), (x) => (x.type === 'in' ? x.amount : -x.amount)); }
-  async open(v: Record<string, any>) { try { await this.d.openShift(v['cash']); this.ui.toast('تم فتح الوردية'); } catch (e) { this.ui.error(e); } }
+  /** اسم اللي بيفتح الوردية بيتكتب بالإيد (مش بيتاخد من الحساب) — مسؤولية الدرج باسم صاحبه. */
+  protected readonly openFields: Field[] = [
+    { key: 'name', label: 'اسم اللي بيفتح الوردية', type: 'text', required: true, full: true, placeholder: 'اكتب اسمك' },
+    { key: 'cash', label: 'النقدية في الدرج الآن', type: 'number', required: true, min: 0, full: true },
+  ];
+  async open(v: Record<string, any>) {
+    const name = String(v['name'] ?? '').trim();
+    if (name.length < 3) return this.ui.toast('اكتب اسمك بالكامل (٣ حروف على الأقل)', 'err');
+    try { await this.d.openShift(v['cash'], name); this.ui.toast('تم فتح الوردية'); } catch (e) { this.ui.error(e); }
+  }
   async saveMove(t: 'in' | 'out', v: Record<string, any>) {
     try { await this.d.cashMove(this.d.myShift()!.id, t, v['amount'], v['reason']); this.mv.set(null); this.ui.toast('تم التسجيل'); } catch (e) { this.ui.error(e); }
   }

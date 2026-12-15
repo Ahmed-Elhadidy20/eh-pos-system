@@ -105,10 +105,11 @@ export class Data {
     );
   }
 
-  async openShift(openingCash: number) {
+  async openShift(openingCash: number, openedByName?: string) {
     const no = await this.meta.next('shift');
     const m = this.me();
-    const id = await this.shifts.add({ no, status: 'open', openedAt: new Date().toISOString(), openedBy: m.id, openedByName: m.name, openingCash });
+    const typed = (openedByName ?? '').trim();
+    const id = await this.shifts.add({ no, status: 'open', openedAt: new Date().toISOString(), openedBy: m.id, openedByName: typed || m.name, openingCash });
     audit('open', 'possys_shifts', id, { no, openingCash });
   }
   async closeShift(s: Shift, counted: number, notes: string) {

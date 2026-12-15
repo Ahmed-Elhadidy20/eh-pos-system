@@ -1,1 +1,5 @@
 @use './app/core/theme';
+
+// ممنوع تحديد النص في الواجهة (أحمد: السيلكت مضايق). الحقول والجداول القابلة للنسخ مستثناة.
+html, body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, select, [contenteditable="true"], .selectable, .copyable, pre, code, .ltr { -webkit-user-select: text; user-select: text; }
