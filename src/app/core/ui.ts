@@ -105,10 +105,17 @@ export interface Field {
             }
             @switch (f.type) {
               @case ('select') {
-                <select class="select" [id]="'f-' + f.key" (change)="set(f.key, $any($event.target).value, f)" [disabled]="f.readonly">
-                  <option value="" [selected]="vals()[f.key] === '' || vals()[f.key] == null">اختر…</option>
-                  @for (o of f.options ?? []; track o.v) { <option [value]="o.v" [selected]="'' + o.v === '' + vals()[f.key]">{{ o.l }}</option> }
-                </select>
+                <div class="picker">
+                  <input class="input" [id]="'f-' + f.key" [value]="pickText(f)" (input)="pickType(f, $any($event.target).value)"
+                         (focus)="pickOpen.set(f.key)" [disabled]="f.readonly" autocomplete="off"
+                         [placeholder]="f.placeholder || 'اكتب للبحث…'" />
+                  @if (pickOpen() === f.key) {
+                    <div class="pick-list">
+                      @for (o of pickOptions(f); track o.v) { <button type="button" class="pick-item" (click)="pickChoose(f, o)">{{ o.l }}</button> }
+                      @if (!pickOptions(f).length) { <div class="pick-empty">مفيش نتائج مطابقة — اكتب جزء من الاسم</div> }
+                    </div>
+                  }
+                </div>
               }
               @case ('textarea') {
                 <textarea class="input" rows="3" [id]="'f-' + f.key" [value]="vals()[f.key] ?? ''" [placeholder]="f.placeholder ?? ''"
@@ -156,6 +163,29 @@ export class AppForm {
     if (f.type === 'select' && f.options?.length && typeof f.options[0].v === 'number' && raw !== '') v = Number(raw);
     this.vals.update((x) => ({ ...x, [key]: v }));
     this.changed.emit(this.vals());
+  }
+  /** اختيار من غير قائمة منسدلة: حقل كتابة + نتائج مفلترة تتلمس. */
+  readonly pickOpen = signal('');
+  private pickQuery = signal<Record<string, string>>({});
+  pickText(f: Field): string {
+    const typed = this.pickQuery()[f.key];
+    if (typed !== undefined) return typed;
+    const v = this.vals()[f.key];
+    return (f.options ?? []).find((o) => '' + o.v === '' + v)?.l ?? '';
+  }
+  pickType(f: Field, text: string) {
+    this.pickQuery.update((x) => ({ ...x, [f.key]: text }));
+    this.pickOpen.set(f.key);
+  }
+  pickOptions(f: Field): { v: string | number; l: string }[] {
+    const q = (this.pickQuery()[f.key] ?? '').trim().toLowerCase();
+    const all = f.options ?? [];
+    return (q ? all.filter((o) => o.l.toLowerCase().includes(q)) : all).slice(0, 40);
+  }
+  pickChoose(f: Field, o: { v: string | number; l: string }) {
+    this.pickQuery.update((x) => ({ ...x, [f.key]: o.l }));
+    this.pickOpen.set('');
+    this.set(f.key, o.v, f);
   }
   err(f: Field): string | null {
     if (f.hide?.(this.vals())) return null;

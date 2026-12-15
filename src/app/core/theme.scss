@@ -273,3 +273,10 @@ tr.clickable { cursor: pointer; }
   .tabs button { padding: 8px 10px; }
 }
 @media print { .shell { display: block; } .main { display: block; } body { background: #fff; } .card { box-shadow: none; border: none; } }
+
+// اختيار بالكتابة والبحث بدل القوائم المنسدلة
+.picker { position: relative; }
+.pick-list { position: absolute; inset-inline: 0; top: calc(100% + 4px); z-index: 40; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); max-height: 240px; overflow-y: auto; padding: 6px; }
+.pick-item { display: block; width: 100%; text-align: start; padding: 12px; min-height: 44px; border: none; background: transparent; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer; }
+.pick-item:hover, .pick-item:active { background: var(--bg); }
+.pick-empty { padding: 12px; color: var(--muted); font-size: 13px; }
