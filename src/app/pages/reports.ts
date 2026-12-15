@@ -25,7 +25,9 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
     </div>
     <div class="grid g-4">
       <div class="card stat"><div class="icon"><i class="ic ic-money"></i></div><div><div class="label">صافي المبيعات</div><div class="value">{{ money(net()) }}</div></div></div>
-      <div class="card stat"><div class="icon"><i class="ic ic-chart"></i></div><div><div class="label">مجمل الربح</div><div class="value up">{{ money(profit()) }}</div></div></div>
+      @if (auth.can('costs.view')) {
+        <div class="card stat"><div class="icon"><i class="ic ic-chart"></i></div><div><div class="label">مجمل الربح</div><div class="value up">{{ money(profit()) }}</div></div></div>
+      }
       <div class="card stat"><div class="icon"><i class="ic ic-receipt"></i></div><div><div class="label">عدد الفواتير</div><div class="value">{{ num(sales().length) }}</div></div></div>
       <div class="card stat"><div class="icon"><i class="ic ic-arrow-left"></i></div><div><div class="label">المرتجعات</div><div class="value down">{{ money(retTotal()) }}</div></div></div>
     </div>
@@ -48,7 +50,9 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
       @case ('cash') { <div class="card"><h3>أداء الكاشير</h3><app-table [rows]="byCashier()" [cols]="aggCols" [searchable]="false" csv="cashiers" [title]="'الورديات حسب الكاشير'" /></div> }
       @case ('stock') {
         <div class="grid g-2">
-          <div class="card stat"><div class="icon"><i class="ic ic-box"></i></div><div><div class="label">قيمة المخزون بالتكلفة</div><div class="value">{{ money(stockCost()) }}</div></div></div>
+          @if (auth.can('costs.view')) {
+            <div class="card stat"><div class="icon"><i class="ic ic-box"></i></div><div><div class="label">قيمة المخزون بالتكلفة</div><div class="value">{{ money(stockCost()) }}</div></div></div>
+          }
           <div class="card stat"><div class="icon"><i class="ic ic-tag"></i></div><div><div class="label">قيمة المخزون بسعر البيع</div><div class="value">{{ money(stockSale()) }}</div></div></div>
         </div>
         <div class="card"><h3>أصناف تحت حد التنبيه</h3><app-table [rows]="d.lowStock()" [cols]="lowCols" [searchable]="false" csv="low-stock" [title]="'نواقص المخزون'" /></div>
@@ -73,7 +77,9 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
           <app-table [rows]="dead()" [cols]="deadCols" csv="dead-stock" [title]="'البضاعة الراكدة'" />
         </div>
         <div class="grid g-2">
-          <div class="card"><h3>أعلى ١٠ أصناف ربحاً</h3><app-table [rows]="topProfit()" [cols]="aggCols" [searchable]="false" csv="top-profit" [title]="'أعلى ربح'" /></div>
+          @if (auth.can('costs.view')) {
+            <div class="card"><h3>أعلى ١٠ أصناف ربحاً</h3><app-table [rows]="topProfit()" [cols]="aggCols" [searchable]="false" csv="top-profit" [title]="'أعلى ربح'" /></div>
+          }
           <div class="card"><h3>ساعات الذروة (عدد الفواتير)</h3>
             @if (peak().some((v) => v > 0)) { <app-bar-chart [labels]="peakLabels" [values]="peak()" /> } @else { <div class="empty">لا فواتير في الفترة</div> }
           </div>
@@ -184,6 +190,8 @@ export class Reports {
     return h ?? (i.cost ?? 0);
   }
   protected profit = computed(() => {
+    // من غير صلاحية التكلفة مفيش تاريخ تكلفة محمّل، فمفيش رقم ربح نعرضه
+    if (!this.auth.can('costs.view')) return 0;
     const cogs = sumBy(this.sales(), (s) => sumBy(s.items, (i) => i.qty * this.costOfLine(s.date, i)));
     const rc = sumBy(this.rets(), (r) => sumBy(r.items, (i) => i.qty * this.costOfLine(r.date, i)));
     return round2(sumBy(this.sales(), (s) => s.total - s.tax) - this.retTotal() - cogs + rc);
@@ -215,7 +223,7 @@ export class Reports {
     { label: 'البند', val: (a) => a.name },
     { label: 'الكمية', val: (a) => num(a.qty), raw: (a) => a.qty },
     { label: 'المبيعات', val: (a) => money(a.revenue), raw: (a) => a.revenue },
-    { label: 'الربح', val: (a) => money(a.profit), raw: (a) => a.profit },
+    ...(this.auth.can('costs.view') ? [{ label: 'الربح', val: (a: any) => money(a.profit), raw: (a: any) => a.profit }] : []),
   ];
   protected stockCost = computed(() => sumBy(this.d.products.items().filter((p) => p.active), (p) => Math.max(0, p.stock) * (this.d.costOf(p.id) ?? 0)));
   protected stockSale = computed(() => sumBy(this.d.products.items().filter((p) => p.active), (p) => Math.max(0, p.stock) * p.price));
