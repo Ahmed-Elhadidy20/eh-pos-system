@@ -138,7 +138,7 @@ export async function seedDemo(d: Data, byName: string) {
   for (const s of sales) {
     const items = s.lines.map((l) => {
       const p = PRODS.find((x) => x[0] === l.id)!;
-      return { productId: p[0], name: p[1], qty: l.qty, price: p[7], cost: p[6] };
+      return { productId: p[0], name: p[1], qty: l.qty, price: p[7] };
     });
     const subtotal = round2(items.reduce((n, i) => n + i.qty * i.price, 0));
     const total = subtotal;

@@ -342,7 +342,8 @@ export class Products {
         const changes: Record<string, unknown> = {};
         if (before && Number(before.price) !== Number(data['price'])) changes['سعر البيع'] = `${before.price} → ${data['price']}`;
         const prevCost = before ? this.costNow(cur['id']) : 0;
-        if (before && newCost !== null && Number(prevCost) !== Number(newCost)) changes['التكلفة'] = `${prevCost} → ${newCost}`;
+        // قيمة التكلفة مش بتتكتب في السجل: السجل مقروء لمن عنده users.view، والتكلفة لصاحب costs.view بس
+        if (before && newCost !== null && Number(prevCost) !== Number(newCost)) changes['التكلفة'] = 'اتغيرت';
         if (before && (before.priceWholesale ?? 0) !== (data['priceWholesale'] ?? 0)) changes['سعر الجملة'] = `${before.priceWholesale ?? 0} → ${data['priceWholesale'] ?? 0}`;
         if (before && (before.expiry ?? '') !== (data['expiry'] ?? '')) changes['الصلاحية'] = `${before.expiry ?? '—'} → ${data['expiry'] ?? '—'}`;
         await this.d.products.update(cur['id'], data, Object.keys(changes).length ? { product: before?.name, ...changes } : {});

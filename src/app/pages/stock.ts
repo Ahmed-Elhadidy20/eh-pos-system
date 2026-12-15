@@ -99,7 +99,7 @@ export class Stock {
     if (!rows.length) return this.ui.toast('مفيش أصناف محتاجة طلب دلوقتي');
     const lines = rows.map((p) => `${p.name}: ${num(p.suggest)} ${p.unit ?? ''}`.trim());
     const total = rows.reduce((n, p) => n + p.cost, 0);
-    const txt = 'قائمة طلب بضاعة — ' + new Date().toLocaleDateString('ar-EG') + '\n' + lines.join('\n') + `\n\nتكلفة تقديرية: ${money(total)}`;
+    const txt = 'قائمة طلب بضاعة — ' + new Date().toLocaleDateString('ar-EG') + '\n' + lines.join('\n') + (this.canCost() ? `\n\nتكلفة تقديرية: ${money(total)}` : '');
     try { await navigator.clipboard.writeText(txt); this.ui.toast('تم نسخ قائمة الطلب'); }
     catch { this.ui.toast('المتصفح منع النسخ', 'err'); }
   }
