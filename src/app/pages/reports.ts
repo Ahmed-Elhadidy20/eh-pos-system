@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { BarChart, Donut } from '../core/charts';
-import { addDays, dayKey, dateAr, groupBy, money, num, round2, sumBy } from '../core/fmt';
+import { addDays, dayKey, dateAr, groupBy, money, num, round2, sumBy, whatsappShare } from '../core/fmt';
+import { Auth } from '../core/auth';
 import { AppTable, Ui, type Col } from '../core/ui';
 import { Data } from '../data';
 
@@ -18,6 +19,7 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
         <button class="btn sm" (click)="range(6)">7 أيام</button>
         <button class="btn sm" (click)="range(29)">30 يوماً</button>
         <span class="sp"></span>
+        <button class="btn" (click)="whatsapp()">تقرير واتساب</button>
         <button class="btn" (click)="print()"><i class="ic ic-printer"></i> طباعة التقرير</button>
       </div>
     </div>
@@ -147,6 +149,7 @@ interface Agg { name: string; qty: number; revenue: number; profit: number; coun
 export class Reports {
   protected d = inject(Data);
   private ui = inject(Ui);
+  private auth = inject(Auth);
   protected num = num; protected money = money; protected dateAr = dateAr; protected dayKey = dayKey; protected addDays = addDays;
   protected from = signal(dayKey(addDays(new Date(), -29)));
   protected to = signal(dayKey());
@@ -154,6 +157,22 @@ export class Reports {
   protected tabs = [{ k: 'over', l: 'نظرة عامة' }, { k: 'prod', l: 'المنتجات' }, { k: 'cash', l: 'الكاشير' }, { k: 'stock', l: 'المخزون' }, { k: 'debt', l: 'الذمم' }, { k: 'ins', l: 'تحليلات' }, { k: 'close', l: 'إغلاق اليوم' }] as const;
   range(n: number) { this.from.set(dayKey(addDays(new Date(), -n))); this.to.set(dayKey()); }
   print() { window.print(); }
+  /** ملخص الفترة جاهز للإرسال على واتساب بضغطة واحدة. الربح بيظهر بس لصاحب صلاحية التكلفة. */
+  whatsapp() {
+    const s = this.sales(), p = this.pay();
+    const lines = [
+      `تقرير المبيعات · ${dateAr(this.to())}`,
+      `الفترة: ${dateAr(this.from())} — ${dateAr(this.to())}`,
+      `المبيعات: ${money(sumBy(s, (x) => x.total))} · عدد الفواتير: ${num(s.length)}`,
+      `نقدي ${money(p[0])} · بطاقة ${money(p[1])} · محفظة ${money(p[2])} · آجل ${money(p[3])}`,
+      `المرتجعات: ${money(this.retTotal())}`,
+      `الصافي: ${money(this.net())}`,
+    ];
+    if (this.auth.can('costs.view')) lines.push(`مجمل الربح: ${money(this.profit())}`);
+    const low = this.d.products.items().filter((x) => x.active && x.stock <= (x.minStock ?? 0)).length;
+    if (low) lines.push(`أصناف محتاجة طلب: ${num(low)}`);
+    whatsappShare(lines.join('\n'));
+  }
 
   protected sales = computed(() => this.d.sales.items().filter((s) => s.date >= this.from() && s.date <= this.to()));
   protected rets = computed(() => this.d.returns.items().filter((r) => r.date >= this.from() && r.date <= this.to()));

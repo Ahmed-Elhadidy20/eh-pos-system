@@ -27,6 +27,13 @@ export const timeAr = (hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number);
   return new Intl.DateTimeFormat('ar-EG', { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, h, m));
 };
+
+/** يفتح واتساب برسالة جاهزة. اللينك بيتقص عند 1800 حرف عشان يشتغل على الموبايل. */
+export function whatsappShare(text: string) {
+  const msg = text.length > 1800 ? text.slice(0, 1797) + '…' : text;
+  window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+}
+
 export const weekdayAr = (d: Date) => new Intl.DateTimeFormat('ar-EG', { weekday: 'long' }).format(d);
 export const ageFrom = (birth: string) => {
   if (!birth) return null;
