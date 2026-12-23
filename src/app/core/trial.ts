@@ -83,7 +83,6 @@ export class Trial {
     const end = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString();
     await setDoc(doc(db, `${PREFIX}_stores`, sid), { trialEndsAt: end, trialStartedAt: new Date().toISOString() }, { merge: true });
     this.endsAt.set(Date.parse(end));
-    Coll.restart();
   }
 
   /** إنهاء التجربة (تحويل العميل لحساب مدفوع). */

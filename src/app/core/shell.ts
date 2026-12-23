@@ -6,6 +6,11 @@ import { dataErrors, pendingWrites } from './store';
 import { AppForm, Modal, Ui, UiHost, type Field } from './ui';
 import { APP_ICON, APP_TITLE, NAV, ROLE_LABELS } from '../meta';
 import { Landing } from '../pages/landing';
+import { Welcome } from '../pages/welcome';
+import { TrialGate } from '../pages/trial-gate';
+import { Trial } from './trial';
+import { clearDemoSession, isDemoSession } from './demo';
+import { waLink } from './flags';
 import { maybeAutoBackup } from './autobackup';
 import { startDeviceBackupTimer } from './device-backup';
 import { backupAll } from './export';
@@ -51,8 +56,8 @@ export const homeGuard: CanActivateFn = async () => {
         }
         @if (mode() === 'login') {
           <div class="demo-login">
-            <div class="small muted">للتجربة السريعة من غير حساب: ادخل كزائر (ديمو) — بيشوف المنتجات والمخزون وسجل المبيعات، ويجرّب شاشة الكاشير كاملة في وضع العرض، من غير حفظ أو تعديل. الأرباح والتقارير والديون وإدارة المستخدمين مش متاحة للزائر.</div>
-            <button class="btn block" [disabled]="busy()" (click)="demoLogin()"><i class="ic ic-user"></i> دخول سريع كزائر (ديمو)</button>
+            <div class="small muted">الديمو بيفتح النظام كامل ببيانات جاهزة وبصلاحية مدير: بيع، مخزون، فواتير، عملاء وورديات — من غير تسجيل. كل حاجة فيه مؤقتة وبتتشال أول ما تقفل الصفحة.</div>
+            <a class="btn block" href="#/demo"><i class="ic ic-monitor"></i> جرّب الديمو كامل (من غير حساب)</a>
           </div>
         }
         @if (msg()) { <p class="notice" [class.err]="isErr()">{{ msg() }}</p> }
@@ -101,7 +106,7 @@ export class LoginPage {
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Modal, AppForm],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, Modal, AppForm, TrialGate],
   template: `
     <div class="shell">
       @if (navigating()) { <div class="nav-progress no-print" aria-hidden="true"></div> }
@@ -115,6 +120,23 @@ export class LoginPage {
       </aside>
       <div class="scrim" [class.show]="open()" (click)="open.set(false)"></div>
       <div class="main">
+        @if (demo) {
+          <div class="demo-bar no-print">
+            <span><b>وضع تجريبي (ديمو)</b> — كل اللي بتعمله هنا مش بيتحفظ، وبيتشال أول ما تقفل الصفحة.</span>
+            <a class="db-btn" href="#/welcome">عن النظام</a>
+            <button class="db-btn" (click)="exitDemo()">خروج من الديمو</button>
+          </div>
+        }
+        @if (!demo && trial.isTrial()) {
+          <div class="trial-bar no-print" [class.over]="trial.expired()">
+            @if (trial.expired()) {
+              <span><b>التجربة خلصت</b> — بياناتك محفوظة زي ما هي.</span>
+            } @else {
+              <span><b>تجربة</b> — فاضل {{ trial.daysLeft() }} يوم من أصل {{ trial.days }}.</span>
+            }
+            <a class="tb-btn" [href]="waContinue" target="_blank" rel="noopener">كمّل على واتساب</a>
+          </div>
+        }
         @if (!online()) { <div class="offline no-print">لا يوجد اتصال بالإنترنت. التغييرات ستُحفظ عند عودة الاتصال.</div> }
         <header class="topbar no-print">
           <button class="menu-btn" (click)="open.set(true)" aria-label="القائمة"><i class="ic ic-menu"></i></button>
@@ -126,7 +148,9 @@ export class LoginPage {
           <button class="btn sm tb-act" (click)="pw.set(true)" title="تغيير كلمة المرور" aria-label="تغيير كلمة المرور"><i class="ic ic-key"></i><span class="lbl">كلمة المرور</span></button>
           <button class="btn sm tb-act out" (click)="auth.logout()" title="تسجيل الخروج" aria-label="تسجيل الخروج"><i class="ic ic-logout"></i><span class="lbl">خروج</span></button>
         </header>
-        <main class="page"><router-outlet /></main>
+        <main class="page">
+          @if (trial.blocked()) { <app-trial-gate /> } @else { <router-outlet /> }
+        </main>
       </div>
     </div>
     @if (pw()) {
@@ -142,6 +166,13 @@ export class LoginPage {
     .sync-chip { font-size: 11px; font-weight: 800; border-radius: 99px; padding: 4px 10px; background: var(--brand-soft); color: var(--brand); white-space: nowrap; }
     .sync-chip.busy { background: var(--warn-soft, #fff4e5); color: var(--warn, #b26a00); }
     .sync-chip.warn { background: var(--danger-soft); color: var(--danger); }
+    .demo-bar{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;background:#241a4d;color:#f0ecff;font-size:12px;padding:7px 12px;line-height:1.6}
+    .demo-bar b{color:#fff}
+    .db-btn{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.24);color:#fff;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:700;cursor:pointer;text-decoration:none;font-family:inherit}
+    .trial-bar{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;background:#f4f0ff;color:#3b2596;font-size:12px;padding:6px 12px;border-bottom:1px solid #c9b8ff}
+    .trial-bar.over{background:#fee2e2;color:#b91c1c;border-bottom-color:#fca5a5}
+    .tb-btn{background:#6b46e5;color:#fff;border-radius:999px;padding:4px 11px;font-size:11.5px;font-weight:700;text-decoration:none}
+    .trial-bar.over .tb-btn{background:#b91c1c}
   `],
 })
 export class Shell {
@@ -152,6 +183,11 @@ export class Shell {
   protected navigating = signal(false);
   protected pw = signal(false);
   protected online = signal(navigator.onLine);
+  /** وضع الديمو: شريط فوق + خروج بيرجّع للاندينج. */
+  protected demo = isDemoSession();
+  protected trial = inject(Trial);
+  protected waContinue = waLink('مرحبًا أحمد، عايز أكمّل نظام الكاشير والمخزون بعد التجربة.');
+  protected exitDemo() { clearDemoSession(); window.location.hash = '#/welcome'; }
   protected pageTitle = signal('');
   protected pendingWrites = pendingWrites;
   protected errCount = computed(() => Object.keys(dataErrors()).length);
@@ -176,6 +212,7 @@ export class Shell {
     // نسخة احتياطية تلقائية مرة واحدة في اليوم (على جهاز المدير بس)
     const started = { done: false };
     const autoBackup = () => {
+      if (isDemoSession()) return;
       if (started.done || this.auth.state() !== 'in' || !this.auth.can('settings.edit')) return;
       started.done = true;
       void maybeAutoBackup();
@@ -187,6 +224,7 @@ export class Shell {
       return { json: JSON.stringify(f), rows: Object.values(f.collections).reduce((n, c) => n + c.length, 0) };
     };
     const devTimer = () => {
+      if (isDemoSession()) return;
       if (this.auth.state() !== 'in' || !this.auth.can('settings.edit')) return;
       startDeviceBackupTimer(devSource);
     };
@@ -213,12 +251,12 @@ export class Denied {}
 
 @Component({
   selector: 'app-root',
-  imports: [LoginPage, Shell, UiHost, Landing],
+  imports: [LoginPage, Shell, UiHost, Landing, Welcome, TrialGate],
   template: `
     @switch (auth.state()) {
       @case ('loading') { <div class="splash"><div class="spinner"></div></div> }
       @case ('in') { <app-shell /> }
-      @default { @if (welcome()) { <app-landing /> } @else { <app-login /> } }
+      @default { @if (welcome()) { <app-welcome /> } @else { <app-login /> } }
     }
     <ui-host />
   `,

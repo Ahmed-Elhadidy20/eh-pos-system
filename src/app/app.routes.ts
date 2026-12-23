@@ -12,7 +12,8 @@ const lazy = <T>(loader: () => Promise<T>) => async () => {
 export const routes: Routes = [
   { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
   { path: 'home', loadComponent: lazy(() => import('./pages/home').then((m) => m.Home)) },
-  { path: 'welcome', loadComponent: lazy(() => import('./pages/landing').then((m) => m.Landing)) },
+  { path: 'welcome', loadComponent: lazy(() => import('./pages/welcome').then((m) => m.Welcome)) },
+  { path: 'demo', redirectTo: 'home', pathMatch: 'full' },
   { path: 'cashier', canActivate: [permGuard], data: { perm: 'sales.view' }, loadComponent: () => import('./pages/cashier').then((m) => m.Cashier) },
   { path: 'sales', canActivate: [permGuard], data: { perm: 'sales.view' }, loadComponent: () => import('./pages/sales').then((m) => m.Sales) },
   { path: 'products', canActivate: [permGuard], data: { perm: 'products.view' }, loadComponent: () => import('./pages/products').then((m) => m.Products) },

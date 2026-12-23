@@ -1,4 +1,5 @@
 import { AppInfo } from './core/export';
+import { enterDemoIfRequested } from './core/demo';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { routes } from './app.routes';
@@ -26,6 +27,9 @@ function staleChunkGuard() {
   });
 }
 staleChunkGuard();
+
+// لينك الديمو (#/demo) بيتقري قبل أول شاشة، عشان النظام يفتح بجلسة ديمو من غير تسجيل.
+enterDemoIfRequested();
 
 /**
  * حارس النسخة: بيقارن اسم ملف التطبيق المحمّل دلوقتي باللي في index.html على السيرفر.

@@ -8,6 +8,8 @@ import { db, fbAuth, secondaryAuth, secondaryDb } from './firebase';
 import { Coll, audit, currentStore, whoami } from './store';
 import { addStoreMember } from './isolation';
 import { ADMIN_EMAIL, DEFAULT_ROLES, PREFIX, USER_DOMAIN } from '../meta';
+import { clearDemoSession, DEMO_STORE_ID, hydrateDemo, isDemoSession } from './demo';
+import { buildPosDemo } from './demo-seed';
 
 export interface Profile { uid: string; name: string; email: string; username?: string; role: string; active: boolean; phone?: string }
 export type AuthState = 'loading' | 'out' | 'noprofile' | 'inactive' | 'in';
@@ -48,8 +50,22 @@ export class Auth {
 
   constructor() {
     Coll.can = (p) => this.can(p);
+    // وضع الديمو: جلسة محلية باسم «مدير (ديمو)» — مفيش Firebase Auth ولا أي طلب للسيرفر.
+    if (isDemoSession()) { this.demoSignIn(); return; }
     onAuthStateChanged(fbAuth, (u) => this.onUser(u));
     this.watchIdle();
+  }
+
+  /** جلسة الديمو: مدير بكل الصلاحيات على متجر وهمي، والبيانات كلها في الذاكرة. */
+  private demoSignIn() {
+    hydrateDemo(buildPosDemo);
+    const p: Profile = { uid: 'demo-admin', name: 'مدير (ديمو)', email: 'demo@demo.local', role: 'admin', active: true };
+    this.profile.set(p);
+    whoami.id = p.uid; whoami.name = p.name;
+    currentStore.id = DEMO_STORE_ID;
+    this.perms.set([]);
+    this.set('in');
+    Coll.setReady(true);
   }
 
   /** إنهاء الجلسة تلقائياً بعد فترة عدم نشاط: كاشير مفتوح لا يبقى مسجّلاً للأبد. */
@@ -143,7 +159,16 @@ export class Auth {
   }
   /** True when this profile signs in with a username and has no real mailbox. */
   isUsernameAccount(p: Profile | null) { return !!p && !!p.email && p.email.endsWith('@' + USER_DOMAIN); }
-  logout() { return signOut(fbAuth); }
+  async logout() {
+    if (isDemoSession()) {
+      clearDemoSession();
+      this.profile.set(null); this.set('out');
+      Coll.setReady(false);
+      window.location.hash = '#/welcome';
+      return;
+    }
+    return signOut(fbAuth);
+  }
   reset(email: string) { return sendPasswordResetEmail(fbAuth, email.trim()); }
 
   /** حذف حساب الدخول نفسه (Firebase Auth). العميل مبيعرفش يمسح مستخدم غيره غير لو دخل بحسابه،

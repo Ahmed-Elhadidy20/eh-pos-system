@@ -3,6 +3,7 @@ import {
   addDoc, collection, deleteDoc, doc, getDocs, onSnapshot, query, setDoc, updateDoc, where, type Unsubscribe,
 } from 'firebase/firestore';
 import { db, fbAuth } from './firebase';
+import { demo, demoRows, persistDemo } from './demo';
 
 export interface Base { id: string; createdAt?: string; createdBy?: string; updatedAt?: string }
 
@@ -49,7 +50,7 @@ export const pendingWrites = signal(0);
 export const dataErrors = signal<Record<string, string>>({});
 
 export function audit(action: string, entity: string, entityId: string, details: Record<string, unknown> = {}) {
-  if (!whoami.id) return;
+  if (demo.on || !whoami.id) return;
   const store = currentStore.id ? { storeId: currentStore.id } : {};
   void addDoc(collection(db, 'possys_audit'), {
     at: new Date().toISOString(), byId: whoami.id, byName: whoami.name,
@@ -94,6 +95,13 @@ export class Coll<T extends Base> {
 
   start() {
     if (this.unsub) return;
+    // وضع الديمو: مفيش أي قائمة على السيرفر — السجلات بتيجي من الذاكرة بس.
+    if (demo.on) {
+      this.items.set(demoRows(this.name).map((x) => ({ ...x })));
+      this.loaded.set(true); this.error.set('');
+      dataErrors.update((m) => { if (!(this.name in m)) return m; const n = { ...m }; delete n[this.name]; return n; });
+      return;
+    }
     if (this.perm && !Coll.can(this.perm)) { this.loaded.set(true); return; }
     // عزل المتجر: الفلترة بتتفعّل بعد ما كل السجلات تتختم بالمتجر (بعد الترحيل ونشر القواعد).
     // سجل التغييرات مستقل: مستنداته القديمة مالهاش متجر (إضافة فقط) فما ينفعش تتفلتر.
@@ -131,6 +139,12 @@ export class Coll<T extends Base> {
   ref(id: string) { return doc(db, this.name, id); }
 
   async add(data: Omit<T, 'id'> | Record<string, unknown>, id = this.newId(), details: Record<string, unknown> = {}) {
+    if (demo.on) {
+      demoRows(this.name).push({ ...(data as object), id, createdAt: new Date().toISOString(), createdBy: 'demo' });
+      this.items.set(demoRows(this.name).map((x) => ({ ...x })));
+      persistDemo();
+      return id;
+    }
     pendingWrites.update((n) => n + 1);
     const store = currentStore.id ? { storeId: currentStore.id } : {};
     try { await settle(setDoc(this.ref(id), { ...data, ...store, createdAt: new Date().toISOString(), createdBy: fbAuth.currentUser?.uid ?? '' })); }
@@ -139,12 +153,14 @@ export class Coll<T extends Base> {
     return id;
   }
   async set(id: string, data: Record<string, unknown>) {
+    if (demo.on) { this.demoWrite(id, data, true); return; }
     // ختم المتجر على أي كتابة كاملة (الديمو/الاسترجاع) عشان المستند ما يختفيش بعد تشغيل العزل
     const store = currentStore.id && !this.name.endsWith('_audit') ? { storeId: currentStore.id } : {};
     const before = this.get(id) as Record<string, unknown> | undefined;
     await settle(setDoc(this.ref(id), { ...data, ...store }, { merge: true }));    this.log('update', id, changeSet(before, data));
   }
   async update(id: string, patch: Record<string, unknown>, details: Record<string, unknown> = {}) {
+    if (demo.on) { this.demoWrite(id, patch, true); return; }
     pendingWrites.update((n) => n + 1);
     const before = this.get(id) as Record<string, unknown> | undefined;
     try { await settle(updateDoc(this.ref(id), { ...patch, updatedAt: new Date().toISOString() })); }
@@ -152,20 +168,38 @@ export class Coll<T extends Base> {
     this.log('update', id, { ...details, ...changeSet(before, patch) });
   }
   async remove(id: string, details: Record<string, unknown> = {}) {
+    if (demo.on) {
+      const rows = demoRows(this.name);
+      const i = rows.findIndex((x) => x.id === id);
+      if (i >= 0) rows.splice(i, 1);
+      this.items.set(rows.map((x) => ({ ...x })));
+      persistDemo();
+      return;
+    }
     pendingWrites.update((n) => n + 1);
     const before = this.get(id) as Record<string, unknown> | undefined;
     try { await settle(deleteDoc(this.ref(id))); } finally { pendingWrites.update((n) => Math.max(0, n - 1)); }
     this.log('delete', id, { ...details, before: auditSnapshot(before) });
   }
+  /** كتابة في الديمو: بتعدّل السجل في الذاكرة وبس. */
+  private demoWrite(id: string, data: Record<string, unknown>, merge: boolean) {
+    const rows = demoRows(this.name);
+    const row = rows.find((x) => x.id === id);
+    if (row) Object.assign(row, merge ? data : { ...data, id });
+    else rows.push({ ...data, id } as any);
+    this.items.set(rows.map((x) => ({ ...x })));
+    persistDemo();
+  }
   /** سجل التغييرات: بيتكتب بعد نجاح العملية، وفشله ما يفشّلش العملية نفسها. */
   private log(action: string, id: string, details: Record<string, unknown> = {}) {
-    if (!whoami.id) return;
+    if (demo.on || !whoami.id) return;
     const audit = this.name.split('_')[0] + '_audit';
     const store = currentStore.id ? { storeId: currentStore.id } : {};
     void addDoc(collection(db, audit), { at: new Date().toISOString(), byId: whoami.id, byName: whoami.name, action, entity: this.name, entityId: id, details, ...store }).catch(() => undefined);
   }
   /** كل مستندات المجموعة مع بياناتها، بغض النظر عن نافذة التاريخ المحمّلة في الشاشة. */
   async allDocs(): Promise<{ id: string; data: any }[]> {
+    if (demo.on) return demoRows(this.name).map((x) => ({ id: x.id, data: { ...x } }));
     const scoped = ISOLATION_ON && currentStore.id && !this.name.endsWith('_audit') ? [where('storeId', '==', currentStore.id)] : [];
     const snap = await getDocs(query(collection(db, this.name), ...scoped));
     return snap.docs.map((d) => ({ id: d.id, data: d.data() }));

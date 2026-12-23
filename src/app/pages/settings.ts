@@ -11,6 +11,8 @@ import { backupFileName, cfgSignal, refreshState, daysSinceLast, downloadCopy, f
 import { backupAll, backupCounts, closeRestoreWindow, downloadText, openRestoreWindow, RESTORE_WINDOW_MINUTES, restoreAll, stampName, type BackupFile } from '../core/export';
 import { audit, whoami } from '../core/store';
 import { setupStore } from '../core/isolation';
+import { Trial } from '../core/trial';
+import { isDemoSession } from '../core/demo';
 import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type SnapshotMeta } from '../core/autobackup';
 
 @Component({
@@ -21,6 +23,22 @@ import { downloadSnapshot, lastAutoBackupAt, listSnapshots, runAutoBackup, type 
       <h3><i class="ic ic-settings"></i> إعدادات المتجر</h3>
       <app-form [fields]="fields" [value]="meta.settings()" [cancelable]="false" [busy]="busy()" (save)="save($event)" />
     </div>
+
+    @if (admin) {
+      <div class="card" style="max-width:720px;margin-top:16px">
+        <h3><i class="ic ic-clock"></i> حساب التجربة</h3>
+        @if (trial.isTrial()) {
+          <p>الحساب ده حساب تجربة. فاضل <b>{{ trial.daysLeft() }} يوم</b> من أصل {{ trial.days }}، وبعد آخر يوم شاشات النظام بتتقفل لحد ما يتم التكميل — والبيانات بتفضل زي ما هي.</p>
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <button class="btn primary" (click)="startTrial()">تجديد التجربة {{ trial.days }} يوم</button>
+            <button class="btn danger" (click)="endTrial()">إنهاء التجربة (حساب مدفوع)</button>
+          </div>
+        } @else {
+          <p class="muted">الحساب ده مش حساب تجربة، فمفيش أي قفل عليه. التجربة بتبدأ لوحدها من أول دخول للعميل، وتقدر تبدأها يدوي من هنا كمان.</p>
+          <button class="btn primary" (click)="startTrial()">ابدأ تجربة {{ trial.days }} يوم</button>
+        }
+      </div>
+    }
 
 
     <div class="card" style="max-width:720px;margin-top:16px">
@@ -133,6 +151,9 @@ export class Settings {
   private data = inject(Data);
   private auth = inject(Auth);
   protected busy = signal(false);
+  protected demo = isDemoSession();
+  protected trial = inject(Trial);
+  protected admin = inject(Auth).isAdmin;
   protected num = num;
   protected autoAt = signal(lastAutoBackupAt() ? new Date(lastAutoBackupAt()).toLocaleString('ar-EG') : '');
   protected snaps = signal<SnapshotMeta[]>([]);
@@ -222,6 +243,22 @@ export class Settings {
     if (!c) return this.ui.toast('مافيش نسخة محلية', 'err');
     if (await downloadCopy(c.key)) this.ui.toast('تم تنزيل النسخة');
     else this.ui.error('تعذر تنزيل النسخة المحلية');
+  }
+
+  /** المدير بيبدأ أو يجدّد التجربة من هنا: ١٤ يوم من النهاردة. */
+  async startTrial() {
+    const msg = this.trial.isTrial()
+      ? `تجديد التجربة بيبدأ ${this.trial.days} يوم من النهاردة. تكمل؟`
+      : `هيبدأ حساب تجربة ${this.trial.days} يوم من النهاردة. تكمل؟`;
+    if (!(await this.ui.confirm(msg, 'تجربة', true))) return;
+    try { await this.trial.start(); this.ui.toast('التجربة شغالة — الحساب اتظبط'); }
+    catch (e) { this.ui.error(e); }
+  }
+  /** إنهاء التجربة: الحساب بيكمل مدفوع من غير أي قفل. */
+  async endTrial() {
+    if (!(await this.ui.confirm('إنهاء التجربة بيحوّل الحساب لحساب مدفوع بدون أي قفل. تكمل؟', 'إنهاء التجربة', true))) return;
+    try { await this.trial.end(); this.ui.toast('التجربة اتلغت — الحساب مدفوع'); }
+    catch (e) { this.ui.error(e); }
   }
 
   protected fields: Field[] = [

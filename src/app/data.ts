@@ -4,6 +4,7 @@ import { Auth } from './core/auth';
 import { db } from './core/firebase';
 import { Meta } from './core/meta-store';
 import { Coll, audit, currentStore, type Base } from './core/store';
+import { demo, demoRows, persistDemo } from './core/demo';
 import { costAt, type CostRow } from './core/costs';
 import { dayKey, round2, sumBy } from './core/fmt';
 
@@ -89,6 +90,19 @@ export class Data {
   catName(id: string) { return this.categories.get(id)?.name ?? '—'; }
 
   private me() { const p = this.auth.profile()!; return { id: p.uid, name: p.name }; }
+
+  // ── وضع الديمو: نفس العمليات بس على الذاكرة بدل Firestore ──
+  private dRows(coll: string): any[] { return demoRows('possys_' + coll); }
+  private dPush(coll: string, rec: Record<string, unknown>) { this.dRows(coll).push(rec); persistDemo(); }
+  private dPatch(coll: string, id: string, patch: Record<string, unknown>) {
+    const r = this.dRows(coll).find((x) => x.id === id);
+    if (r) Object.assign(r, patch);
+    persistDemo();
+  }
+  /** بعد أي تعديل مباشر على الذاكرة، بنعيد تحميل القوايم اللي اتغيرت عشان الشاشة تتحدّث. */
+  private dRefresh(...colls: { items: { update: (f: (a: any[]) => any[]) => void } }[]) {
+    for (const c of colls) c.items.update((a) => [...a]);
+  }
   private ref(coll: string, id: string) { return doc(db, 'possys_' + coll, id); }
   // كل مستند بيتكتب بختم فيه المتجر — من غير storeId القواعد بترفض البيع/المرتجع/الحركات
   private stamp() {
@@ -133,6 +147,40 @@ export class Data {
   }) {
     const shift = this.myShift();
     if (!shift) throw new Error('افتح وردية أولاً');
+    if (demo.on) {
+      const subtotal0 = round2(sumBy(d.items, (i) => i.qty * i.price));
+      const total0 = round2(subtotal0 - d.discount + d.tax);
+      const gross0 = round2(sumBy(d.items, (i) => i.qty * (i.listPrice ?? i.price)));
+      const qty0 = new Map<string, { qty: number; name: string }>();
+      for (const i of d.items) { const e = qty0.get(i.productId) ?? { qty: 0, name: i.name }; e.qty += i.qty; qty0.set(i.productId, e); }
+      const allowNeg0 = !!this.meta.settings()['allowNegativeStock'];
+      if (!allowNeg0) {
+        for (const [pid, e] of qty0) {
+          const p = this.products.get(pid);
+          if (p && p.stock < e.qty) throw new Error(`الكمية المتاحة من «${e.name}» هي ${p.stock} فقط`);
+        }
+      }
+      const no0 = await this.meta.next('sale');
+      const id0 = this.sales.newId();
+      const m0 = this.me(), st0 = this.stamp();
+      await this.sales.add({
+        no: no0, ...st0, shiftId: shift.id, cashierId: m0.id, cashierName: m0.name,
+        customerId: d.customer?.id ?? '', customerName: d.customer?.name ?? '',
+        items: d.items, subtotal: subtotal0, grossTotal: gross0, discountTotal: round2(gross0 - subtotal0 + d.discount),
+        discount: d.discount, tax: d.tax, total: total0,
+        discountKind: d.discountKind ?? 'amount', discountInput: d.discountInput ?? d.discount, discountApprovedBy: d.discountApprovedBy ?? '',
+        cash: round2(d.cash - d.change), card: d.card, wallet: round2(d.wallet ?? 0), credit: d.credit, change: d.change,
+        returned: {}, returnedTotal: 0,
+      } as any, id0);
+      for (const [pid, e] of qty0) {
+        const p = this.products.get(pid);
+        this.dPatch('products', pid, { stock: (p?.stock ?? 0) - e.qty, updatedAt: st0.at });
+        this.dPush('stock_moves', { id: this.moves.newId(), productId: pid, productName: e.name, type: 'sale', qty: -e.qty, ref: '#' + no0, note: '', ...st0, by: m0.name });
+      }
+      if (d.customer && d.credit > 0) this.dPatch('customers', d.customer.id, { balance: (d.customer.balance ?? 0) + d.credit, updatedAt: st0.at, lastMovementId: id0, lastMovementKind: 'sale' });
+      this.dRefresh(this.products, this.sales, this.moves, this.customers);
+      return { id: id0, no: no0, total: total0 };
+    }
     const subtotal = round2(sumBy(d.items, (i) => i.qty * i.price));
     const total = round2(subtotal - d.discount + d.tax);
     // إجمالي أسعار القائمة قبل أي خصم (سطر أو عام) — القواعد بتتحقق منه عشان ما يبقاش فيه خصم مخفي
@@ -194,6 +242,29 @@ export class Data {
     const items = lines.filter((l) => l.qty > 0).map((l) => ({ ...l.item, qty: l.qty }));
     if (!items.length) throw new Error('اختر كمية للإرجاع');
     const total = round2(sumBy(items, (i) => i.qty * i.price) * (sale.subtotal ? (sale.subtotal - sale.discount) / sale.subtotal : 1));
+    if (demo.on) {
+      const no0 = await this.meta.next('return');
+      const m0 = this.me(), st0 = this.stamp();
+      const rid0 = this.returns.newId();
+      await this.returns.add({
+        no: no0, ...st0, saleId: sale.id, saleNo: sale.no, shiftId: shift?.id ?? '', cashierName: m0.name,
+        customerId: sale.customerId, items, total, method,
+      } as any, rid0);
+      const returned = { ...(sale.returned ?? {}) };
+      for (const i of items) {
+        returned[i.productId] = (returned[i.productId] ?? 0) + i.qty;
+        const p = this.products.get(i.productId);
+        this.dPatch('products', i.productId, { stock: (p?.stock ?? 0) + i.qty, updatedAt: st0.at });
+        this.dPush('stock_moves', { id: this.moves.newId(), productId: i.productId, productName: i.name, type: 'return', qty: i.qty, ref: 'مرتجع #' + no0, note: '', ...st0, by: m0.name });
+      }
+      this.dPatch('sales', sale.id, { returned, returnedTotal: (sale.returnedTotal ?? 0) + total, updatedAt: st0.at });
+      if (method === 'credit' && sale.customerId) {
+        const c = this.customers.get(sale.customerId);
+        this.dPatch('customers', sale.customerId, { balance: (c?.balance ?? 0) - total, updatedAt: st0.at, lastMovementId: rid0, lastMovementKind: 'return' });
+      }
+      this.dRefresh(this.products, this.returns, this.sales, this.moves, this.customers);
+      return { no: no0, total };
+    }
     const no = await this.meta.next('return');
     const m = this.me(), st = this.stamp();
     const b = writeBatch(db);
@@ -229,9 +300,23 @@ export class Data {
     const total = round2(sumBy(d.items, (i) => i.qty * i.cost));
     const no = await this.meta.next('purchase');
     const m = this.me(), st = this.stamp();
-    const b = writeBatch(db);
     const pid = this.purchases.newId();
     const due = round2(total - d.paid);
+    if (demo.on) {
+      await this.purchases.add({
+        no, date: d.date, supplierId: d.supplier.id, supplierName: d.supplier.name, items: d.items, total, paid: d.paid, due, note: d.note,
+      } as any, pid);
+      for (const i of d.items) {
+        const p = this.products.get(i.productId);
+        this.dPatch('products', i.productId, { stock: (p?.stock ?? 0) + i.qty, updatedAt: st.at });
+        this.dPush('stock_moves', { id: this.moves.newId(), productId: i.productId, productName: i.name, type: 'purchase', qty: i.qty, ref: 'شراء #' + no, note: d.supplier.name, date: d.date, at: st.at, by: m.name });
+      }
+      if (due !== 0) this.dPatch('suppliers', d.supplier.id, { balance: (d.supplier.balance ?? 0) + due, updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'purchase' });
+      for (const i of d.items) await this.setCost(i.productId, i.cost, d.date);
+      this.dRefresh(this.products, this.purchases, this.moves, this.suppliers);
+      return { no, total };
+    }
+    const b = writeBatch(db);
     b.set(this.ref('purchases', pid), {
       no, date: d.date, supplierId: d.supplier.id, supplierName: d.supplier.name, items: d.items, total, paid: d.paid, due, note: d.note,
       createdAt: st.at, createdBy: m.id,
@@ -250,6 +335,12 @@ export class Data {
   async adjustStock(p: Product, counted: number, note: string) {
     const diff = counted - p.stock;
     const m = this.me(), st = this.stamp();
+    if (demo.on) {
+      this.dPatch('products', p.id, { stock: counted, updatedAt: st.at });
+      this.dPush('stock_moves', { id: this.moves.newId(), productId: p.id, productName: p.name, type: 'adjust', qty: diff, ref: 'جرد', note, ...st, by: m.name });
+      this.dRefresh(this.products, this.moves);
+      return;
+    }
     const b = writeBatch(db);
     b.update(this.ref('products', p.id), { stock: increment(diff), updatedAt: st.at });
     b.set(this.ref('stock_moves', this.moves.newId()), { productId: p.id, productName: p.name, type: 'adjust', qty: diff, ref: 'جرد', note, ...st, by: m.name, createdAt: st.at, createdBy: m.id });
@@ -278,8 +369,14 @@ export class Data {
     const shift = this.myShift();
     if (method === 'cash' && !shift) throw new Error('افتح وردية لاستلام النقدية');
     const st = this.stamp(), m = this.me();
-    const b = writeBatch(db);
     const pid = this.custPays.newId();
+    if (demo.on) {
+      await this.custPays.add({ customerId: c.id, customerName: c.name, amount, method, shiftId: shift?.id ?? '', ...st, note } as any, pid);
+      this.dPatch('customers', c.id, { balance: (c.balance ?? 0) - amount, updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'payment' });
+      this.dRefresh(this.customers, this.custPays);
+      return;
+    }
+    const b = writeBatch(db);
     b.set(this.ref('cust_payments', pid), { customerId: c.id, customerName: c.name, amount, method, shiftId: shift?.id ?? '', ...st, note, createdAt: st.at, createdBy: m.id });
     b.update(this.ref('customers', c.id), { balance: increment(-amount), updatedAt: st.at, lastMovementId: pid, lastMovementKind: 'payment' });
     await b.commit();
@@ -287,8 +384,14 @@ export class Data {
   }
   async payToSupplier(s: Supplier, amount: number, note: string) {
     const st = this.stamp(), m = this.me();
-    const b = writeBatch(db);
     const sid = this.suppPays.newId();
+    if (demo.on) {
+      await this.suppPays.add({ supplierId: s.id, supplierName: s.name, amount, ...st, note } as any, sid);
+      this.dPatch('suppliers', s.id, { balance: (s.balance ?? 0) - amount, updatedAt: st.at, lastMovementId: sid, lastMovementKind: 'supp_payment' });
+      this.dRefresh(this.suppliers, this.suppPays);
+      return;
+    }
+    const b = writeBatch(db);
     b.set(this.ref('supp_payments', sid), { supplierId: s.id, supplierName: s.name, amount, ...st, note, createdAt: st.at, createdBy: m.id });
     b.update(this.ref('suppliers', s.id), { balance: increment(-amount), updatedAt: st.at, lastMovementId: sid, lastMovementKind: 'supp_payment' });
     await b.commit();

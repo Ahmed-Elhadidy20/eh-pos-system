@@ -5,6 +5,7 @@ import { Auth } from '../core/auth';
 import { addDays, dayKey, money, num, sumBy } from '../core/fmt';
 import { Data } from '../data';
 import { clearDemo, demoTotal } from '../seed';
+import { isDemoSession } from '../core/demo';
 import { Ui } from '../core/ui';
 
 @Component({
@@ -56,6 +57,7 @@ export class Home {
   protected prog = signal<{ done: number; total: number } | null>(null);
   private ui = inject(Ui);
   async wipe() {
+    if (isDemoSession()) { this.ui.toast('الديمو بيتصفّر لوحده أول ما تقفل الصفحة'); return; }
     if (!(await this.ui.confirm(`مسح كل السجلات التجريبية مرة واحدة؟ (أصناف، أقسام، عملاء، موردون، فواتير، مشتريات، ورديات وحركة خزينة). لن تُمس أي بيانات أدخلتها بنفسك.`, 'مسح', true))) return;
     this.busy.set(true);
     try {

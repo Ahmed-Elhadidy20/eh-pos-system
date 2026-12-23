@@ -1,5 +1,6 @@
 import { esc } from './fmt';
 import { collection, deleteDoc, doc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore';
+import { demo, demoRows } from './demo';
 import { ISOLATION_ON, currentStore } from './store';
 import { db } from './firebase';
 import { PREFIX } from '../meta';
@@ -181,6 +182,14 @@ export interface BackupFile {
 export async function backupAll(onProgress?: (done: number, total: number, name: string) => void): Promise<BackupFile> {
   const collections: BackupFile['collections'] = {};
   let done = 0;
+  // وضع الديمو: النسخة بتتبني من الذاكرة — مفيش أي قراءة من السيرفر.
+  if (demo.on) {
+    for (const name of BACKUP_COLLECTIONS) {
+      collections[name] = demoRows('possys_' + name).map((x) => ({ id: String(x.id ?? ''), data: { ...x } }));
+      onProgress?.(++done, BACKUP_COLLECTIONS.length, name);
+    }
+    return { app: PREFIX, version: 1, at: new Date().toISOString(), collections };
+  }
   for (const name of BACKUP_COLLECTIONS) {
     // النسخة الاحتياطية للمتجر الحالي بس (سجل التغييرات مستقل ومفيهوش storeId للسجلات القديمة)
     const scoped = ISOLATION_ON && currentStore.id && name !== 'audit' ? [where('storeId', '==', currentStore.id)] : [];
