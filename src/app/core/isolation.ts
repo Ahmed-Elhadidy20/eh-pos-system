@@ -1,4 +1,5 @@
-import { collection, doc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { TRIAL_AUTO_START } from './flags';
 import { db } from './firebase';
 import { PREFIX } from '../meta';
 import { BACKUP_COLLECTIONS, closeRestoreWindow, openRestoreWindow } from './export';
@@ -38,12 +39,16 @@ export async function setupStore(storeName: string, uid: string, userName: strin
     } catch {
       /* من غير صلاحية عرض المستخدمين: المدير لوحده عضو */
     }
+    // متجر جديد (أول تجهيز): بنحط علامة إنه حساب تجربة، والعدّاد يبدأ من أول دخول للعميل.
+    let isNew = false;
+    try { isNew = !(await getDoc(storeRef)).exists(); } catch { isNew = false; }
     await setDoc(storeRef, {
       name: storeName || 'المتجر',
       members,
       ownerId: uid,
       ownerName: userName,
       at: new Date().toISOString(),
+      ...(TRIAL_AUTO_START && isNew ? { trialPending: true } : {}),
     }, { merge: true });
     await setDoc(doc(db, `${PREFIX}_users`, uid), { storeId: STORE_ID }, { merge: true });
   } catch {
