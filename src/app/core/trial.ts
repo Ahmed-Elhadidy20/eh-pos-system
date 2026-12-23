@@ -5,7 +5,7 @@ import { Auth } from './auth';
 import { Coll, currentStore } from './store';
 import { isDemoSession } from './demo';
 import { PREFIX } from '../meta';
-import { TRIAL_DAYS, waLink } from './flags';
+import { TRIAL_AUTO_START, TRIAL_DAYS, waLink } from './flags';
 
 /**
  * حساب التجربة: 14 يوم، وبيفتح للعميل متجر حقيقي على النسخة اللايف.
@@ -48,13 +48,32 @@ export class Trial {
       this.unsub = onSnapshot(
         doc(db, `${PREFIX}_stores`, sid),
         (s) => {
-          const v = (s.data() ?? {})['trialEndsAt'];
+          const data = s.data() ?? {};
+          const v = data['trialEndsAt'];
           const ms = v && typeof v === 'object' && 'toDate' in v ? (v as any).toDate().getTime() : typeof v === 'string' ? Date.parse(v) : NaN;
           this.endsAt.set(Number.isFinite(ms) ? (ms as number) : null);
+          // أول دخول لحساب تجربة: العدّاد يبدأ من هنا، مرة واحدة بس.
+          if (TRIAL_AUTO_START && data['trialPending'] === true && !Number.isFinite(ms)) void this.autoStart();
         },
         () => this.endsAt.set(null),
       );
     });
+  }
+
+  /** بدء التجربة تلقائياً في أول دخول (المدير بس هو اللي يقدر يكتب مستند المتجر). */
+  private autoStarted = false;
+  private async autoStart(): Promise<void> {
+    if (this.autoStarted || !this.auth.isAdmin) return;
+    this.autoStarted = true;
+    const sid = currentStore.id;
+    if (!sid) return;
+    const end = new Date(Date.now() + TRIAL_DAYS * 86400000).toISOString();
+    try {
+      await setDoc(doc(db, `${PREFIX}_stores`, sid), { trialEndsAt: end, trialStartedAt: new Date().toISOString(), trialPending: false }, { merge: true });
+      this.endsAt.set(Date.parse(end));
+    } catch {
+      this.autoStarted = false;
+    }
   }
 
   /** المدير بيبدأ التجربة من الإعدادات: النهاردة + 14 يوم. */
@@ -71,7 +90,7 @@ export class Trial {
   async end(): Promise<void> {
     const sid = currentStore.id;
     if (!sid) throw new Error('مفيش متجر محدد للحساب');
-    await setDoc(doc(db, `${PREFIX}_stores`, sid), { trialEndsAt: null }, { merge: true });
+    await setDoc(doc(db, `${PREFIX}_stores`, sid), { trialEndsAt: null, trialPending: false }, { merge: true });
     this.endsAt.set(null);
   }
 }
