@@ -86,6 +86,8 @@ export function buildPosDemo(): DemoState {
     { id: 'sale-4', no: 4, shift: 'sh-2', days: 1, h: 10, cust: '', method: 'cash', lines: [{ id: 'p-juice', qty: 3 }, { id: 'p-yogurt', qty: 10 }] },
     { id: 'sale-5', no: 5, shift: 'sh-2', days: 1, h: 14, cust: 'c-2', method: 'cash', lines: [{ id: 'p-pasta', qty: 4 }, { id: 'p-rice', qty: 1 }, { id: 'p-water', qty: 12 }] },
     { id: 'sale-6', no: 6, shift: 'sh-2', days: 1, h: 18, cust: '', method: 'card', lines: [{ id: 'p-milk', qty: 1 }, { id: 'p-bread', qty: 3 }] },
+    // بيعة النهاردة على الوردية المفتوحة: لوحة التحكم تبان شغالة من أول لحظة
+    { id: 'sale-7', no: 7, shift: 'sh-3', days: 0, h: 11, cust: '', method: 'cash', lines: [{ id: 'p-water', qty: 4 }, { id: 'p-cheese', qty: 1 }, { id: 'p-bread', qty: 2 }] },
   ];
 
   for (const s of sales) {
@@ -157,6 +159,6 @@ export function buildPosDemo(): DemoState {
       receiptFooter: 'شكراً لتعاملكم معنا',
       allowNegativeStock: false,
     },
-    counters: { sale: 6, return: 1, purchase: 2, shift: 3 },
+    counters: { sale: 7, return: 1, purchase: 2, shift: 3 },
   };
 }

@@ -187,7 +187,7 @@ export class Shell {
   protected demo = isDemoSession();
   protected trial = inject(Trial);
   protected waContinue = waLink('مرحبًا أحمد، عايز أكمّل نظام الكاشير والمخزون بعد التجربة.');
-  protected exitDemo() { clearDemoSession(); window.location.hash = '#/welcome'; }
+  protected exitDemo() { clearDemoSession(); window.location.hash = '#/welcome'; window.location.reload(); }
   protected pageTitle = signal('');
   protected pendingWrites = pendingWrites;
   protected errCount = computed(() => Object.keys(dataErrors()).length);
